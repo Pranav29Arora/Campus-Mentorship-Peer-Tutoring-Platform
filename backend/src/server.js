@@ -150,9 +150,12 @@ io.on('connection', (socket) => {
 });
 
 const PORT = env.PORT;
+const { initEmailService } = require('./utils/sendEmail');
+
 server.listen(PORT, () => {
   console.log(`=============================================================`);
   console.log(`   CampusConnect Server is running on port ${PORT}`);
   console.log(`   Local API URL: http://localhost:${PORT}/api/health`);
   console.log(`=============================================================`);
+  initEmailService();
 });

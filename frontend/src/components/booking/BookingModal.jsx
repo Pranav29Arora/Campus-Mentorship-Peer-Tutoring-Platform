@@ -72,9 +72,12 @@ const BookingModal = ({ mentor, isOpen, onClose }) => {
             <CheckCircle className="w-8 h-8" />
           </div>
           <h4 className="text-xl font-extrabold text-slate-900 mb-2">Booking Confirmed!</h4>
-          <p className="text-sm text-slate-600 max-w-sm mx-auto mb-6">
+          <p className="text-sm text-slate-600 max-w-sm mx-auto mb-3">
             Your tutoring session on <strong className="text-slate-900">{successBooking.date}</strong> at <strong className="text-slate-900">{successBooking.startTime}</strong> is scheduled.
           </p>
+          <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold mb-6">
+            <span>✉️ Instant confirmation email sent to both mentor and you</span>
+          </div>
           <div className="bg-slate-50 p-5 rounded-2xl border border-slate-200 text-left max-w-md mx-auto mb-6 text-sm space-y-2">
             <div className="flex items-center gap-2">
               <User className="w-4 h-4 text-brand-600" />

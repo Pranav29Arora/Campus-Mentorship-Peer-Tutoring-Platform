@@ -217,10 +217,11 @@ const createBooking = async (studentId, { mentorId, slotId }) => {
     });
   }
 
-  // 9. Send email notification to mentor & confirmation to student
-  console.log(`[Booking] Triggering session emails -> Mentor: ${mentorEmail} (${mentorName}), Student: ${studentEmail} (${studentName})`);
+  // 9. Send instant email notification to mentor & confirmation to student
+  console.log(`[Booking] Triggering instant session emails -> Mentor: ${mentorEmail} (${mentorName}), Student: ${studentEmail} (${studentName})`);
+  let emailDelivery = null;
   try {
-    await sendBookingEmail(
+    emailDelivery = await sendBookingEmail(
       { name: mentorName, email: mentorEmail },
       { name: studentName, email: studentEmail },
       {
@@ -234,7 +235,10 @@ const createBooking = async (studentId, { mentorId, slotId }) => {
     console.error('[Email Error] Failed to send booking notification email:', emailErr.message || emailErr);
   }
 
-  return resultBooking;
+  return {
+    ...resultBooking,
+    emailDispatched: emailDelivery?.success || false
+  };
 };
 
 const updateBookingStatus = async (userId, role, bookingId, { status }) => {

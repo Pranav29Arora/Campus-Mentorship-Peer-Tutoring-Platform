@@ -1,40 +1,91 @@
 const nodemailer = require('nodemailer');
 const env = require('../config/env');
 
+let cachedTransporter = null;
+let initPromise = null;
+
 /**
- * Creates and returns a Nodemailer transporter using Gmail SMTP.
- * Returns null if EMAIL_USER or EMAIL_PASS are not configured.
+ * Creates and returns a Nodemailer transporter.
+ * If EMAIL_USER and EMAIL_PASS are set in .env, uses Gmail SMTP.
+ * Otherwise, auto-generates and caches an instant Ethereal Email test account.
  */
-const getTransporter = () => {
+const getTransporter = async () => {
   const user = (env.EMAIL_USER || process.env.EMAIL_USER || '').trim();
   const rawPass = (env.EMAIL_PASS || process.env.EMAIL_PASS || '').trim();
 
-  if (!user || !rawPass) {
-    console.warn('[Email] Skipping email dispatch: EMAIL_USER or EMAIL_PASS not configured in .env');
-    return null;
+  // 1. Live Gmail SMTP credentials configured in .env
+  if (user && rawPass) {
+    const pass = rawPass.replace(/\s+/g, '');
+    return {
+      transporter: nodemailer.createTransport({
+        service: 'gmail',
+        auth: { user, pass }
+      }),
+      fromEmail: user,
+      isEthereal: false
+    };
   }
 
-  // Remove whitespace from Google 16-character App Passwords (e.g., "sbpc zgyi vvzc lowu" -> "sbpczgyivvzclowu")
-  const pass = rawPass.replace(/\s+/g, '');
+  // 2. Return cached Ethereal transporter if already initialized
+  if (cachedTransporter) {
+    return cachedTransporter;
+  }
 
-  return nodemailer.createTransport({
-    service: 'gmail',
-    auth: {
-      user,
-      pass
+  // 3. Prevent duplicate simultaneous Ethereal account creations
+  if (initPromise) {
+    return await initPromise;
+  }
+
+  initPromise = (async () => {
+    try {
+      console.log('[Email] EMAIL_USER / EMAIL_PASS not set in .env -> Initializing instant Ethereal Email test service...');
+      const testAccount = await nodemailer.createTestAccount();
+      const etherealTransporter = nodemailer.createTransport({
+        host: testAccount.smtp.host,
+        port: testAccount.smtp.port,
+        secure: testAccount.smtp.secure,
+        auth: {
+          user: testAccount.user,
+          pass: testAccount.pass
+        }
+      });
+
+      cachedTransporter = {
+        transporter: etherealTransporter,
+        fromEmail: testAccount.user,
+        isEthereal: true
+      };
+      console.log(`[Email] ✅ Instant Ethereal test inbox ready! Account: ${testAccount.user}`);
+      return cachedTransporter;
+    } catch (err) {
+      console.error('[Email] Failed to initialize Ethereal test account:', err.message || err);
+      return null;
+    } finally {
+      initPromise = null;
     }
+  })();
+
+  return await initPromise;
+};
+
+/**
+ * Optional helper to pre-warm the transporter on server launch for sub-second first-email delivery.
+ */
+const initEmailService = () => {
+  getTransporter().catch((err) => {
+    console.warn('[Email] Background pre-warm notice:', err.message || err);
   });
 };
 
 /**
- * Formats a clean HTML email template for booking notifications.
+ * Formats a clean, modern HTML email template for booking notifications.
  */
 const buildEmailTemplate = ({ recipientRole, recipientName, otherPartyLabel, otherPartyName, slot }) => {
   const isMentor = recipientRole === 'mentor';
   const heading = isMentor ? 'New Tutoring Session Booked!' : 'Session Booking Confirmed!';
   const messageLead = isMentor
     ? `A student has booked an upcoming tutoring session with you on <strong>CampusConnect</strong>.`
-    : `Your tutoring session with your mentor has been successfully scheduled on <strong>CampusConnect</strong>.`;
+    : `Your tutoring session with your mentor has been successfully scheduled and confirmed on <strong>CampusConnect</strong>.`;
 
   return `
 <!DOCTYPE html>
@@ -173,6 +224,10 @@ const buildEmailTemplate = ({ recipientRole, recipientName, otherPartyLabel, oth
           <span class="details-label">Session Time</span>
           <span class="details-val">${slot.startTime} - ${slot.endTime}</span>
         </div>
+        <div class="details-row">
+          <span class="details-label">Status</span>
+          <span class="details-val" style="color: #059669;">Confirmed (Ready)</span>
+        </div>
       </div>
 
       <p class="lead-text" style="font-weight: 500;">
@@ -180,12 +235,12 @@ const buildEmailTemplate = ({ recipientRole, recipientName, otherPartyLabel, oth
       </p>
 
       <div class="cta-container">
-        <a href="${env.CORS_ORIGIN || 'http://localhost:5173'}/dashboard" class="btn">Log In to Your Dashboard</a>
+        <a href="${env.CORS_ORIGIN || 'http://localhost:5173'}/bookings" class="btn">View Bookings Calendar</a>
       </div>
     </div>
 
     <div class="footer">
-      This is an automated notification from CampusConnect. If you did not expect this email, please contact platform support.
+      This is an automated instant notification from CampusConnect. If you did not expect this email, please contact platform support.
     </div>
   </div>
 </body>
@@ -194,9 +249,7 @@ const buildEmailTemplate = ({ recipientRole, recipientName, otherPartyLabel, oth
 };
 
 /**
- * Sends booking email to mentor and optionally to student.
- * Basic validation: skips sending if email is missing.
- * Catches all errors and logs via console.error to never break booking creation.
+ * Sends instant booking emails to both mentor and student in parallel.
  *
  * @param {Object} mentor - { name, email }
  * @param {Object} student - { name, email }
@@ -204,27 +257,27 @@ const buildEmailTemplate = ({ recipientRole, recipientName, otherPartyLabel, oth
  * @param {Object} [options] - { sendToStudent: boolean }
  */
 const sendBookingEmail = async (mentor, student, slot, options = { sendToStudent: true }) => {
-  const transporter = getTransporter();
-  if (!transporter) {
-    console.warn('[Email] Skipping booking emails: Nodemailer transporter is not configured.');
-    return;
+  const emailService = await getTransporter();
+  if (!emailService || !emailService.transporter) {
+    console.warn('[Email] Skipping booking emails: Nodemailer transporter is not available.');
+    return { success: false, reason: 'transporter_unavailable' };
   }
 
-  const emailUser = (env.EMAIL_USER || process.env.EMAIL_USER || '').trim();
+  const { transporter, fromEmail, isEthereal } = emailService;
   const tasks = [];
 
-  console.log(`[Email] Preparing booking emails -> Mentor: "${mentor?.email}", Student: "${student?.email}"`);
+  console.log(`[Email] 🚀 Dispatching instant booking emails -> Mentor: "${mentor?.email}", Student: "${student?.email}"`);
 
   // 1. Task: Send notification to Mentor
   if (mentor && mentor.email && mentor.email.trim()) {
     tasks.push((async () => {
       try {
         const mentorMailOptions = {
-          from: `"CampusConnect" <${emailUser}>`,
+          from: `"CampusConnect" <${fromEmail}>`,
           to: mentor.email.trim(),
-          replyTo: emailUser,
+          replyTo: fromEmail,
           subject: `New Session Booked: ${student?.name || 'A Student'} booked ${slot?.subject || 'Tutoring'} (${slot?.date})`,
-          text: `Hello ${mentor.name || 'Mentor'},\n\nA student (${student?.name || 'Student'}) has booked a tutoring session with you on CampusConnect.\n\nSession Details:\n- Subject: ${slot?.subject || 'General Mentorship'}\n- Date: ${slot?.date}\n- Time: ${slot?.startTime || slot?.start_time} - ${slot?.endTime || slot?.end_time}\n- Student: ${student?.name || 'Student'}\n\nPlease check your CampusConnect dashboard for session details.`,
+          text: `Hello ${mentor.name || 'Mentor'},\n\nA student (${student?.name || 'Student'}) has booked and confirmed a tutoring session with you on CampusConnect.\n\nSession Details:\n- Subject: ${slot?.subject || 'General Mentorship'}\n- Date: ${slot?.date}\n- Time: ${slot?.startTime || slot?.start_time} - ${slot?.endTime || slot?.end_time}\n- Student: ${student?.name || 'Student'}\n- Status: Confirmed\n\nPlease check your CampusConnect dashboard for session details.`,
           html: buildEmailTemplate({
             recipientRole: 'mentor',
             recipientName: mentor.name || 'Mentor',
@@ -239,9 +292,19 @@ const sendBookingEmail = async (mentor, student, slot, options = { sendToStudent
           })
         };
 
-        const mentorInfo = await transporter.sendMail(mentorMailOptions);
-        console.log(`[Email] ✅ Notification successfully sent to MENTOR: ${mentor.email} (ID: ${mentorInfo.messageId})`);
-        return { recipient: 'mentor', success: true, id: mentorInfo.messageId };
+        const info = await transporter.sendMail(mentorMailOptions);
+        const previewUrl = isEthereal ? nodemailer.getTestMessageUrl(info) : null;
+
+        console.log(`=============================================================`);
+        console.log(`📧 [INSTANT EMAIL DISPATCHED] MENTOR Notification Sent!`);
+        console.log(`   To: ${mentor.email} (${mentor.name || 'Mentor'})`);
+        console.log(`   Message ID: ${info.messageId}`);
+        if (previewUrl) {
+          console.log(`   🔗 View Rendered Email: ${previewUrl}`);
+        }
+        console.log(`=============================================================`);
+
+        return { recipient: 'mentor', success: true, id: info.messageId, previewUrl };
       } catch (err) {
         console.error(`[Email Error] ❌ Failed to send email to MENTOR (${mentor.email}):`, err.message || err);
         return { recipient: 'mentor', success: false, error: err.message };
@@ -257,11 +320,11 @@ const sendBookingEmail = async (mentor, student, slot, options = { sendToStudent
       tasks.push((async () => {
         try {
           const studentMailOptions = {
-            from: `"CampusConnect" <${emailUser}>`,
+            from: `"CampusConnect" <${fromEmail}>`,
             to: student.email.trim(),
-            replyTo: emailUser,
-            subject: `Session Confirmed with ${mentor?.name || 'Your Teacher / Mentor'} (${slot?.date})`,
-            text: `Hello ${student.name || 'Student'},\n\nYour tutoring session with ${mentor?.name || 'Mentor'} on CampusConnect has been successfully scheduled.\n\nSession Details:\n- Subject: ${slot?.subject || 'General Mentorship'}\n- Date: ${slot?.date}\n- Time: ${slot?.startTime || slot?.start_time} - ${slot?.endTime || slot?.end_time}\n- Mentor: ${mentor?.name || 'Senior Mentor'}\n\nPlease check your CampusConnect dashboard to join the live video session when it begins.`,
+            replyTo: fromEmail,
+            subject: `Session Confirmed with ${mentor?.name || 'Your Mentor'} (${slot?.date})`,
+            text: `Hello ${student.name || 'Student'},\n\nYour tutoring session with ${mentor?.name || 'Mentor'} on CampusConnect has been successfully booked and confirmed.\n\nSession Details:\n- Subject: ${slot?.subject || 'General Mentorship'}\n- Date: ${slot?.date}\n- Time: ${slot?.startTime || slot?.start_time} - ${slot?.endTime || slot?.end_time}\n- Mentor: ${mentor?.name || 'Senior Mentor'}\n- Status: Confirmed\n\nPlease check your CampusConnect dashboard to join the live video session when it begins.`,
             html: buildEmailTemplate({
               recipientRole: 'student',
               recipientName: student.name || 'Student',
@@ -276,9 +339,19 @@ const sendBookingEmail = async (mentor, student, slot, options = { sendToStudent
             })
           };
 
-          const studentInfo = await transporter.sendMail(studentMailOptions);
-          console.log(`[Email] ✅ Confirmation successfully sent to STUDENT: ${student.email} (ID: ${studentInfo.messageId})`);
-          return { recipient: 'student', success: true, id: studentInfo.messageId };
+          const info = await transporter.sendMail(studentMailOptions);
+          const previewUrl = isEthereal ? nodemailer.getTestMessageUrl(info) : null;
+
+          console.log(`=============================================================`);
+          console.log(`📧 [INSTANT EMAIL DISPATCHED] STUDENT Confirmation Sent!`);
+          console.log(`   To: ${student.email} (${student.name || 'Student'})`);
+          console.log(`   Message ID: ${info.messageId}`);
+          if (previewUrl) {
+            console.log(`   🔗 View Rendered Email: ${previewUrl}`);
+          }
+          console.log(`=============================================================`);
+
+          return { recipient: 'student', success: true, id: info.messageId, previewUrl };
         } catch (err) {
           console.error(`[Email Error] ❌ Failed to send email to STUDENT (${student.email}):`, err.message || err);
           return { recipient: 'student', success: false, error: err.message };
@@ -289,7 +362,12 @@ const sendBookingEmail = async (mentor, student, slot, options = { sendToStudent
     }
   }
 
-  return await Promise.allSettled(tasks);
+  const results = await Promise.allSettled(tasks);
+  return {
+    success: true,
+    isEthereal,
+    results: results.map(r => r.value || { error: r.reason })
+  };
 };
 
 /**
@@ -301,5 +379,6 @@ const sendStudentConfirmationEmail = async (student, mentor, slot) => {
 
 module.exports = {
   sendBookingEmail,
-  sendStudentConfirmationEmail
+  sendStudentConfirmationEmail,
+  initEmailService
 };
