@@ -1,4 +1,3 @@
-
 const http = require('http');
 const { Server } = require('socket.io');
 const { ExpressPeerServer } = require('peer');
@@ -12,18 +11,15 @@ const peerServer = ExpressPeerServer(server, {
   debug: true,
   path: '/'
 });
-
 peerServer.on('connection', (client) => {
   console.log(`[PeerServer] Client connected: ${client.getId()}`);
 });
-
 peerServer.on('disconnect', (client) => {
   console.log(`[PeerServer] Client disconnected: ${client.getId()}`);
 });
-
 app.use('/peerjs', peerServer);
 
-// Initialize Socket.IO signaling server
+// Initialize Socket.io signaling server
 const io = new Server(server, {
   cors: {
     origin: '*',
@@ -32,161 +28,76 @@ const io = new Server(server, {
   }
 });
 
-// Track participants by booking/room ID.
-// bookingId -> Map(socketId -> participant)
-const roomUsers = new Map();
+// Track which room each socket belongs to and active participants per room
+const socketRoomMap = {};
+const roomParticipants = {}; // { [roomId]: [ { socketId, userId, userName, peerId } ] }
 
-// Remove a participant and notify the remaining room members.
-const removeParticipant = (socket, socketId) => {
-  for (const [bookingId, participants] of roomUsers.entries()) {
-    if (!participants.has(socketId)) {
-      continue;
-    }
-
-    const leavingUser = participants.get(socketId);
-    participants.delete(socketId);
-
-    socket.to(bookingId).emit('user-disconnected', {
-      socketId,
-      userId: leavingUser.userId,
-      userName: leavingUser.userName,
-      peerId: leavingUser.peerId
-    });
-
-    if (participants.size === 0) {
-      roomUsers.delete(bookingId);
-    }
-
-    console.log(
-      `[Signaling] Socket ${socketId} left room ${bookingId}`
-    );
-
-    return;
-  }
-};
-
+// WebRTC Socket.io signaling coordination
 io.on('connection', (socket) => {
   console.log(`[Signaling] Peer connected: ${socket.id}`);
 
-  // Join a video-call room
-  socket.on('join-room', (payload = {}) => {
-    const { bookingId, userId, userName, peerId } = payload;
+  // Room coordination
+  socket.on('join-room', (roomIdOrData, peerIdParam) => {
+    let roomId, peerId, userId, userName;
+    if (typeof roomIdOrData === 'object' && roomIdOrData !== null) {
+      roomId = roomIdOrData.roomId || roomIdOrData.bookingId;
+      peerId = roomIdOrData.peerId;
+      userId = roomIdOrData.userId;
+      userName = roomIdOrData.userName;
+    } else {
+      roomId = roomIdOrData;
+      peerId = peerIdParam;
+    }
 
-    if (!bookingId) {
-      console.warn('[Signaling] join-room rejected: missing bookingId');
+    if (!roomId || !peerId) {
+      console.warn(`[Signaling] Missing roomId or peerId in join-room:`, roomIdOrData, peerIdParam);
       return;
     }
 
-    socket.join(bookingId);
+    socket.join(roomId);
+    socketRoomMap[socket.id] = roomId;
 
-    if (!roomUsers.has(bookingId)) {
-      roomUsers.set(bookingId, new Map());
+    if (!roomParticipants[roomId]) {
+      roomParticipants[roomId] = [];
     }
 
-    const participants = roomUsers.get(bookingId);
+    // Keep participant tracked by socketId (do NOT filter out by userId so two tabs on same user work)
+    roomParticipants[roomId] = roomParticipants[roomId].filter(p => p.socketId !== socket.id);
+    const newParticipant = { socketId: socket.id, userId, userName, peerId };
+    roomParticipants[roomId].push(newParticipant);
 
-    // Prevent duplicate entries for the same socket.
-    // Remove a previous socket for the same user if reconnecting.
-    for (const [existingSocketId, participant] of participants.entries()) {
-      if (
-        participant.userId === userId &&
-        existingSocketId !== socket.id
-      ) {
-        participants.delete(existingSocketId);
+    console.log(`[Signaling] Socket ${socket.id} (user: ${userId || 'guest'}, peer: ${peerId}) joined room: ${roomId}`);
+    console.log(`[Signaling] Active participants in room ${roomId}: ${roomParticipants[roomId].length}`);
 
-        socket.to(bookingId).emit('user-disconnected', {
-          socketId: existingSocketId,
-          userId: participant.userId,
-          userName: participant.userName,
-          peerId: participant.peerId
-        });
-      }
-    }
-
-    // Get participants already in the room before adding this socket.
-    const existingUsers = [...participants.values()].filter(
-      (participant) => participant.socketId !== socket.id
-    );
-
-    const newParticipant = {
-      socketId: socket.id,
-      userId,
-      userName,
-      peerId
-    };
-
-    participants.set(socket.id, newParticipant);
-
-    console.log(
-      `[Signaling] User ${userId} (${userName}) joined room: ${bookingId}. ` +
-      `Active users: ${participants.size}`
-    );
-
-    // Preserve both branch event names for frontend compatibility.
-    socket.emit('existing-participants', existingUsers);
-    socket.emit('room-users', { users: existingUsers });
-
-    // Notify the other participants that someone joined.
-    socket.to(bookingId).emit('user-connected', newParticipant);
+    // Notify all other users already in the room that a newcomer joined with their peerId
+    socket.to(roomId).emit('user-connected', peerId);
   });
 
-  // Relay a manual call request / renegotiation request.
-  socket.on('request-call', (payload = {}) => {
-    const { bookingId, fromPeerId, toPeerId } = payload;
-
-    if (!bookingId) {
-      return;
-    }
-
-    console.log(
-      `[Signaling] Call requested in ${bookingId} ` +
-      `from ${fromPeerId} to ${toPeerId}`
-    );
-
-    socket.to(bookingId).emit('call-requested', {
-      fromPeerId,
-      toPeerId,
-      fromSocketId: socket.id
-    });
+  // Relay manual call request / re-negotiation request
+  socket.on('request-call', ({ bookingId, fromPeerId, toPeerId }) => {
+    console.log(`[Signaling] Requesting call in ${bookingId} from ${fromPeerId} to ${toPeerId}`);
+    socket.to(bookingId).emit('call-requested', { fromPeerId, toPeerId, fromSocketId: socket.id });
   });
 
-  // Relay WebRTC SDP offers, answers, and ICE candidates.
-  socket.on('signal', (payload = {}) => {
-    const { bookingId, signalData, toSocketId } = payload;
-
-    if (!signalData) {
-      return;
-    }
-
-    console.log(
-      `[Signaling] Relaying signal from ${socket.id}`
-    );
-
-    const signalPayload = {
-      signalData,
-      fromSocketId: socket.id
-    };
-
+  // Relay WebRTC SDP offer, answer, or ICE candidate
+  socket.on('signal', ({ bookingId, signalData, toSocketId }) => {
+    console.log(`[Signaling] Relaying signal from ${socket.id} to room ${bookingId}`);
     if (toSocketId) {
-      io.to(toSocketId).emit('signal', signalPayload);
-    } else if (bookingId) {
-      socket.to(bookingId).emit('signal', signalPayload);
+      io.to(toSocketId).emit('signal', {
+        signalData,
+        fromSocketId: socket.id
+      });
+    } else {
+      socket.to(bookingId).emit('signal', {
+        signalData,
+        fromSocketId: socket.id
+      });
     }
   });
 
-  // Relay microphone and camera state changes.
-  socket.on('media-state-change', (payload = {}) => {
-    const { bookingId, mediaType, enabled } = payload;
-
-    if (!bookingId) {
-      return;
-    }
-
-    console.log(
-      `[Signaling] Media state changed in ${bookingId}: ` +
-      `${mediaType} = ${enabled}`
-    );
-
+  // Relay microphone or camera mute/toggle changes
+  socket.on('media-state-change', ({ bookingId, mediaType, enabled }) => {
+    console.log(`[Signaling] Media state changed in room ${bookingId} (${mediaType}: ${enabled})`);
     socket.to(bookingId).emit('peer-media-state-change', {
       fromSocketId: socket.id,
       mediaType,
@@ -194,42 +105,18 @@ io.on('connection', (socket) => {
     });
   });
 
-  // Relay screen-sharing state changes.
-  socket.on('screen-share-change', (payload = {}) => {
-    const { bookingId, isSharing } = payload;
-
-    if (!bookingId) {
-      return;
-    }
-
-    console.log(
-      `[Signaling] Screen sharing changed in ${bookingId}: ${isSharing}`
-    );
-
+  // Relay screen sharing state changes
+  socket.on('screen-share-change', ({ bookingId, isSharing }) => {
+    console.log(`[Signaling] Screen share changed in room ${bookingId} (isSharing: ${isSharing})`);
     socket.to(bookingId).emit('peer-screen-share-change', {
       fromSocketId: socket.id,
       isSharing
     });
   });
 
-  // Relay in-call chat messages.
-  socket.on('send-message', (payload = {}) => {
-    const {
-      bookingId,
-      message,
-      senderName,
-      role,
-      timestamp
-    } = payload;
-
-    if (!bookingId) {
-      return;
-    }
-
-    console.log(
-      `[Signaling] Chat message in room ${bookingId} from ${senderName}`
-    );
-
+  // Relay in-call chat messages
+  socket.on('send-message', ({ bookingId, message, senderName, role, timestamp }) => {
+    console.log(`[Signaling] Chat message in room ${bookingId} from ${senderName}`);
     socket.to(bookingId).emit('receive-message', {
       message,
       senderName,
@@ -238,23 +125,34 @@ io.on('connection', (socket) => {
     });
   });
 
-  // Handle an explicit request to leave a room.
-  socket.on('leave-room', () => {
-    removeParticipant(socket, socket.id);
-  });
+  // Peer disconnecting or leaving room
+  const handleLeave = (socketId) => {
+    const roomId = socketRoomMap[socketId];
+    if (roomId && roomParticipants[roomId]) {
+      const leavingUser = roomParticipants[roomId].find(p => p.socketId === socketId);
+      roomParticipants[roomId] = roomParticipants[roomId].filter(p => p.socketId !== socketId);
+      if (roomParticipants[roomId].length === 0) {
+        delete roomParticipants[roomId];
+      }
+      console.log(`[Signaling] Socket ${socketId} left room ${roomId}`);
+      socket.to(roomId).emit('user-disconnected', {
+        socketId,
+        userId: leavingUser?.userId,
+        userName: leavingUser?.userName,
+        peerId: leavingUser?.peerId
+      });
+      delete socketRoomMap[socketId];
+    }
+  };
 
-  // Handle unexpected disconnections.
-  socket.on('disconnect', () => {
-    console.log(`[Signaling] Peer disconnected: ${socket.id}`);
-    removeParticipant(socket, socket.id);
-  });
+  socket.on('leave-room', () => handleLeave(socket.id));
+  socket.on('disconnect', () => handleLeave(socket.id));
 });
 
 const PORT = env.PORT;
-
 server.listen(PORT, () => {
-  console.log('=============================================================');
+  console.log(`=============================================================`);
   console.log(`   CampusConnect Server is running on port ${PORT}`);
   console.log(`   Local API URL: http://localhost:${PORT}/api/health`);
-  console.log('=============================================================');
+  console.log(`=============================================================`);
 });
