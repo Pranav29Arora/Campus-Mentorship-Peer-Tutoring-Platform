@@ -1,24 +1,31 @@
 -- Migration: Fix NULL tokens in auth.users and ensure GoTrue compatibility
 -- Prevents: "Scan error on column index 3, name \"confirmation_token\": converting NULL to string is unsupported"
 
--- 1. Ensure all token fields in auth.users are empty strings, not NULL
-UPDATE auth.users
-SET 
-  confirmation_token = COALESCE(confirmation_token, ''),
-  recovery_token = COALESCE(recovery_token, ''),
-  email_change_token_new = COALESCE(email_change_token_new, ''),
-  email_change = COALESCE(email_change, ''),
-  phone_change = COALESCE(phone_change, ''),
-  phone_change_token = COALESCE(phone_change_token, ''),
-  email_change_token_current = COALESCE(email_change_token_current, ''),
-  reauthentication_token = COALESCE(reauthentication_token, '');
+-- 1 & 2. Best-effort cleanup of NULL tokens & defaults on auth.users
+-- Guarded against SQLSTATE 42501 (insufficient_privilege) since Supabase Preview/CLI
+-- runs as `postgres` while `auth.users` is owned by `supabase_auth_admin`.
+DO $$
+BEGIN
+  UPDATE auth.users
+  SET 
+    confirmation_token = COALESCE(confirmation_token, ''),
+    recovery_token = COALESCE(recovery_token, ''),
+    email_change_token_new = COALESCE(email_change_token_new, ''),
+    email_change = COALESCE(email_change, ''),
+    phone_change = COALESCE(phone_change, ''),
+    phone_change_token = COALESCE(phone_change_token, ''),
+    email_change_token_current = COALESCE(email_change_token_current, ''),
+    reauthentication_token = COALESCE(reauthentication_token, '');
 
--- 2. Update column defaults in auth.users
-ALTER TABLE auth.users 
-  ALTER COLUMN confirmation_token SET DEFAULT '',
-  ALTER COLUMN recovery_token SET DEFAULT '',
-  ALTER COLUMN email_change_token_new SET DEFAULT '',
-  ALTER COLUMN email_change SET DEFAULT '';
+  ALTER TABLE auth.users 
+    ALTER COLUMN confirmation_token SET DEFAULT '',
+    ALTER COLUMN recovery_token SET DEFAULT '',
+    ALTER COLUMN email_change_token_new SET DEFAULT '',
+    ALTER COLUMN email_change SET DEFAULT '';
+EXCEPTION
+  WHEN insufficient_privilege THEN
+    RAISE NOTICE 'Skipping auth.users ALTER/UPDATE (owned by supabase_auth_admin).';
+END $$;
 
 -- 3. Update public.users -> auth.users insertion trigger to supply empty string tokens
 CREATE OR REPLACE FUNCTION public.handle_sync_user_to_auth()
