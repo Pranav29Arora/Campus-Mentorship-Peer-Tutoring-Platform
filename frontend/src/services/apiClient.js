@@ -1,8 +1,9 @@
 import axios from 'axios';
 import { storage } from '../utils/storage';
+import { getApiBaseUrl } from '../utils/webrtcConfig';
 
 const apiClient = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:5001/api',
+  baseURL: getApiBaseUrl(),
   headers: {
     'Content-Type': 'application/json'
   }

@@ -1,4 +1,6 @@
 const express = require('express');
+const fs = require('fs');
+const path = require('path');
 const cors = require('cors');
 const env = require('./config/env');
 const errorMiddleware = require('./middleware/errorMiddleware');
@@ -46,6 +48,27 @@ app.use('/api/availability', availabilityRoutes);
 app.use('/api/reviews', reviewRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/notifications', notificationRoutes);
+
+// Return JSON 404 for unknown API endpoints
+app.use('/api', (req, res) => {
+  res.status(404).json({
+    success: false,
+    message: 'API endpoint not found.'
+  });
+});
+
+// Serve built React SPA when frontend/dist exists (single-server production deployment)
+const frontendDistPath = path.resolve(__dirname, '../../frontend/dist');
+const frontendIndexPath = path.join(frontendDistPath, 'index.html');
+if (fs.existsSync(frontendIndexPath)) {
+  app.use(express.static(frontendDistPath));
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api') || req.path.startsWith('/peerjs') || req.path.startsWith('/socket.io')) {
+      return next();
+    }
+    return res.sendFile(frontendIndexPath);
+  });
+}
 
 // Global fallback error handler
 app.use(errorMiddleware);

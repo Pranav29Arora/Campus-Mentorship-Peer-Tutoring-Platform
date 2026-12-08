@@ -1,11 +1,38 @@
 /**
- * Derives Socket.io & PeerJS server connection details from VITE_API_BASE_URL
+ * Resolves the API base URL:
+ * - Uses VITE_API_BASE_URL if explicitly provided
+ * - Defaults to same-origin '/api' in production builds (single-server Render deploy)
+ * - Defaults to 'http://localhost:5001/api' during local Vite development
+ */
+export const getApiBaseUrl = () => {
+  const configured = (import.meta.env.VITE_API_BASE_URL || '').trim();
+  if (configured) return configured;
+  return import.meta.env.PROD ? '/api' : 'http://localhost:5001/api';
+};
+
+/**
+ * Derives Socket.io & PeerJS server connection details from getApiBaseUrl()
  * and builds WebRTC ICE servers (STUN + optional TURN) from environment variables.
  */
 export const getSignalingServerConfig = () => {
-  const apiBase = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5001/api';
-  const serverUrl = apiBase.replace(/\/api\/?$/, '');
+  const apiBase = getApiBaseUrl();
 
+  // Same-origin deployment (e.g. Express serving frontend/dist on Render)
+  if (apiBase.startsWith('/')) {
+    const isSecure = window.location.protocol === 'https:';
+    const targetPort = window.location.port
+      ? parseInt(window.location.port, 10)
+      : (isSecure ? 443 : 80);
+
+    return {
+      socketUrl: window.location.origin,
+      targetHost: window.location.hostname,
+      targetPort,
+      isSecure
+    };
+  }
+
+  const serverUrl = apiBase.replace(/\/api\/?$/, '');
   let targetHost = window.location.hostname;
   let isSecure = window.location.protocol === 'https:';
   let targetPort = isSecure ? 443 : 5001;

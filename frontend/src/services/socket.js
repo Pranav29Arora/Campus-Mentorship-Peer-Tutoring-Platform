@@ -1,25 +1,12 @@
 import { io } from 'socket.io-client';
 import { storage } from '../utils/storage';
-
-const getSocketUrl = () => {
-  const apiBase = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5001/api';
-  try {
-    const url = new URL(apiBase);
-    const isStandardPort = (url.protocol === 'https:' && (!url.port || url.port === '443'))
-      || (url.protocol === 'http:' && (!url.port || url.port === '80'));
-    return isStandardPort
-      ? `${url.protocol}//${url.hostname}`
-      : `${url.protocol}//${url.hostname}:${url.port}`;
-  } catch (e) {
-    return 'http://localhost:5001';
-  }
-};
+import { getSignalingServerConfig } from '../utils/webrtcConfig';
 
 let socket = null;
 
 export const getAppSocket = () => {
   if (!socket) {
-    const url = getSocketUrl();
+    const { socketUrl: url } = getSignalingServerConfig();
     const token = storage.getToken();
     socket = io(url, {
       transports: ['websocket', 'polling'],
