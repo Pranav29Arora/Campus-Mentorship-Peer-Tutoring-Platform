@@ -106,30 +106,69 @@ GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
 GRANT ALL ON ALL TABLES IN SCHEMA public TO anon, authenticated, service_role;
 GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated, service_role;
 
--- Security Policies
-CREATE POLICY "users_select_policy" ON users FOR SELECT TO anon, authenticated USING (true);
-CREATE POLICY "users_insert_policy" ON users FOR INSERT TO anon, authenticated WITH CHECK (true);
-CREATE POLICY "users_update_policy" ON users FOR UPDATE TO anon, authenticated USING (true) WITH CHECK (true);
+-- Security Policies (idempotent guards for re-runs on pre-seeded databases)
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'users' AND policyname = 'users_select_policy') THEN
+    CREATE POLICY "users_select_policy" ON users FOR SELECT TO anon, authenticated USING (true);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'users' AND policyname = 'users_insert_policy') THEN
+    CREATE POLICY "users_insert_policy" ON users FOR INSERT TO anon, authenticated WITH CHECK (true);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'users' AND policyname = 'users_update_policy') THEN
+    CREATE POLICY "users_update_policy" ON users FOR UPDATE TO anon, authenticated USING (true) WITH CHECK (true);
+  END IF;
 
-CREATE POLICY "mentors_select_policy" ON mentors FOR SELECT TO anon, authenticated USING (true);
-CREATE POLICY "mentors_insert_policy" ON mentors FOR INSERT TO anon, authenticated WITH CHECK (true);
-CREATE POLICY "mentors_update_policy" ON mentors FOR UPDATE TO anon, authenticated USING (true) WITH CHECK (true);
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'mentors' AND policyname = 'mentors_select_policy') THEN
+    CREATE POLICY "mentors_select_policy" ON mentors FOR SELECT TO anon, authenticated USING (true);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'mentors' AND policyname = 'mentors_insert_policy') THEN
+    CREATE POLICY "mentors_insert_policy" ON mentors FOR INSERT TO anon, authenticated WITH CHECK (true);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'mentors' AND policyname = 'mentors_update_policy') THEN
+    CREATE POLICY "mentors_update_policy" ON mentors FOR UPDATE TO anon, authenticated USING (true) WITH CHECK (true);
+  END IF;
 
-CREATE POLICY "availability_select_policy" ON availability FOR SELECT TO anon, authenticated USING (true);
-CREATE POLICY "availability_insert_policy" ON availability FOR INSERT TO anon, authenticated WITH CHECK (true);
-CREATE POLICY "availability_update_policy" ON availability FOR UPDATE TO anon, authenticated USING (true) WITH CHECK (true);
-CREATE POLICY "availability_delete_policy" ON availability FOR DELETE TO anon, authenticated USING (true);
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'availability' AND policyname = 'availability_select_policy') THEN
+    CREATE POLICY "availability_select_policy" ON availability FOR SELECT TO anon, authenticated USING (true);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'availability' AND policyname = 'availability_insert_policy') THEN
+    CREATE POLICY "availability_insert_policy" ON availability FOR INSERT TO anon, authenticated WITH CHECK (true);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'availability' AND policyname = 'availability_update_policy') THEN
+    CREATE POLICY "availability_update_policy" ON availability FOR UPDATE TO anon, authenticated USING (true) WITH CHECK (true);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'availability' AND policyname = 'availability_delete_policy') THEN
+    CREATE POLICY "availability_delete_policy" ON availability FOR DELETE TO anon, authenticated USING (true);
+  END IF;
 
-CREATE POLICY "bookings_select_policy" ON bookings FOR SELECT TO anon, authenticated USING (true);
-CREATE POLICY "bookings_insert_policy" ON bookings FOR INSERT TO anon, authenticated WITH CHECK (true);
-CREATE POLICY "bookings_update_policy" ON bookings FOR UPDATE TO anon, authenticated USING (true) WITH CHECK (true);
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'bookings' AND policyname = 'bookings_select_policy') THEN
+    CREATE POLICY "bookings_select_policy" ON bookings FOR SELECT TO anon, authenticated USING (true);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'bookings' AND policyname = 'bookings_insert_policy') THEN
+    CREATE POLICY "bookings_insert_policy" ON bookings FOR INSERT TO anon, authenticated WITH CHECK (true);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'bookings' AND policyname = 'bookings_update_policy') THEN
+    CREATE POLICY "bookings_update_policy" ON bookings FOR UPDATE TO anon, authenticated USING (true) WITH CHECK (true);
+  END IF;
 
-CREATE POLICY "reviews_select_policy" ON reviews FOR SELECT TO anon, authenticated USING (true);
-CREATE POLICY "reviews_insert_policy" ON reviews FOR INSERT TO anon, authenticated WITH CHECK (true);
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'reviews' AND policyname = 'reviews_select_policy') THEN
+    CREATE POLICY "reviews_select_policy" ON reviews FOR SELECT TO anon, authenticated USING (true);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'reviews' AND policyname = 'reviews_insert_policy') THEN
+    CREATE POLICY "reviews_insert_policy" ON reviews FOR INSERT TO anon, authenticated WITH CHECK (true);
+  END IF;
 
-CREATE POLICY "notifications_select_policy" ON notifications FOR SELECT TO anon, authenticated USING (true);
-CREATE POLICY "notifications_insert_policy" ON notifications FOR INSERT TO anon, authenticated WITH CHECK (true);
-CREATE POLICY "notifications_update_policy" ON notifications FOR UPDATE TO anon, authenticated USING (true) WITH CHECK (true);
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'notifications' AND policyname = 'notifications_select_policy') THEN
+    CREATE POLICY "notifications_select_policy" ON notifications FOR SELECT TO anon, authenticated USING (true);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'notifications' AND policyname = 'notifications_insert_policy') THEN
+    CREATE POLICY "notifications_insert_policy" ON notifications FOR INSERT TO anon, authenticated WITH CHECK (true);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'notifications' AND policyname = 'notifications_update_policy') THEN
+    CREATE POLICY "notifications_update_policy" ON notifications FOR UPDATE TO anon, authenticated USING (true) WITH CHECK (true);
+  END IF;
+END $$;
 
 -- Auto-sync new users to Supabase Auth (auth.users and auth.identities)
 CREATE OR REPLACE FUNCTION public.handle_sync_user_to_auth()
