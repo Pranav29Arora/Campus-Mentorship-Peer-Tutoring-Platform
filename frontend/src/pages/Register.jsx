@@ -74,7 +74,7 @@ const Register = () => {
       const user = await register(payload);
       navigate(`/${user.role}/dashboard`);
     } catch (err) {
-      setValidationError(err.message || 'Registration failed.');
+      setValidationError(err.response?.data?.message || err.message || 'Registration failed.');
     } finally {
       setLoading(false);
     }

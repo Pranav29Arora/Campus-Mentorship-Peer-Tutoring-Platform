@@ -47,14 +47,18 @@ export const authService = {
       return { user: authData, token };
     } else {
       // Call Express REST endpoint
-      const response = await apiClient.post('/auth/login', { email, password });
-      if (response.data && response.data.success) {
-        const { user, token } = response.data.data;
-        storage.setCurrentUser(user);
-        storage.setToken(token);
-        return { user, token };
+      try {
+        const response = await apiClient.post('/auth/login', { email, password });
+        if (response.data && response.data.success) {
+          const { user, token } = response.data.data;
+          storage.setCurrentUser(user);
+          storage.setToken(token);
+          return { user, token };
+        }
+        throw new Error(response.data?.message || 'Login failed.');
+      } catch (err) {
+        throw new Error(err.response?.data?.message || err.message || 'Login failed.');
       }
-      throw new Error(response.data.message || 'Login failed.');
     }
   },
 
@@ -127,14 +131,18 @@ export const authService = {
 
       return { user: authData, token };
     } else {
-      const response = await apiClient.post('/auth/register', userData);
-      if (response.data && response.data.success) {
-        const { user, token } = response.data.data;
-        storage.setCurrentUser(user);
-        storage.setToken(token);
-        return { user, token };
+      try {
+        const response = await apiClient.post('/auth/register', userData);
+        if (response.data && response.data.success) {
+          const { user, token } = response.data.data;
+          storage.setCurrentUser(user);
+          storage.setToken(token);
+          return { user, token };
+        }
+        throw new Error(response.data?.message || 'Registration failed.');
+      } catch (err) {
+        throw new Error(err.response?.data?.message || err.message || 'Registration failed.');
       }
-      throw new Error(response.data.message || 'Registration failed.');
     }
   },
 
