@@ -40,7 +40,26 @@ const getMentorById = async (req, res, next) => {
   }
 };
 
+const updateMentorProfile = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const updated = await mentorService.updateMentorProfile(id, req.body, req.user);
+    res.status(200).json({
+      success: true,
+      message: 'Mentor profile updated successfully.',
+      data: updated
+    });
+  } catch (error) {
+    const status = error.statusCode || 400;
+    res.status(status).json({
+      success: false,
+      message: error.message || 'Failed to update mentor profile.'
+    });
+  }
+};
+
 module.exports = {
   getMentors,
-  getMentorById
+  getMentorById,
+  updateMentorProfile
 };

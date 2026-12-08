@@ -22,4 +22,16 @@ apiClient.interceptors.request.use(
   }
 );
 
+// Response interceptor to surface backend error messages cleanly
+apiClient.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const serverMessage = error.response?.data?.message;
+    if (serverMessage) {
+      return Promise.reject(new Error(serverMessage));
+    }
+    return Promise.reject(error);
+  }
+);
+
 export default apiClient;

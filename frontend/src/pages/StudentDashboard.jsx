@@ -13,6 +13,7 @@ import ReviewForm from '../components/reviews/ReviewForm';
 import Loader from '../components/common/Loader';
 import ErrorMessage from '../components/common/ErrorMessage';
 import { mentorService } from '../services/mentorService';
+import { getAppSocket } from '../services/socket';
 import { Calendar, CheckCircle2, Users, Star, Award, Compass, MessageSquarePlus, Sparkles } from 'lucide-react';
 import Button from '../components/common/Button';
 
@@ -27,18 +28,33 @@ const StudentDashboard = () => {
   const [reviewSuccess, setReviewSuccess] = useState(false);
 
   useEffect(() => {
-    setLoading(true);
-    // Fetch 3 popular mentors as recommendation cards
-    mentorService.getMentors({ sortBy: 'rating' })
-      .then(data => setRecommendedMentors(data.slice(0, 3)))
-      .catch(err => console.error(err))
-      .finally(() => setLoading(false));
+    const loadRecommended = (silent = false) => {
+      if (!silent) setLoading(true);
+      mentorService.getMentors({ sortBy: 'rating' })
+        .then(data => setRecommendedMentors(data.slice(0, 3)))
+        .catch(err => console.error(err))
+        .finally(() => {
+          if (!silent) setLoading(false);
+        });
+    };
+
+    loadRecommended(false);
+
+    const socket = getAppSocket();
+    const handleLiveSync = () => loadRecommended(true);
+    socket.on('availability_updated', handleLiveSync);
+    socket.on('booking_updated', handleLiveSync);
+
+    return () => {
+      socket.off('availability_updated', handleLiveSync);
+      socket.off('booking_updated', handleLiveSync);
+    };
   }, []);
 
   // Compute Student statistics
   const upcomingBookings = bookings.filter(b => b.status === 'upcoming');
   const completedBookings = bookings.filter(b => b.status === 'completed');
-  
+
   // Unique mentors connected
   const mentorsConnected = new Set(bookings.map(b => b.mentorId)).size;
 
@@ -81,7 +97,7 @@ const StudentDashboard = () => {
       <Navbar />
 
       <div className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10 text-left">
-        
+
         {/* Welcome Area */}
         <div className="mb-8">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-50 border border-brand-200 text-brand-700 text-xs font-bold mb-2">
@@ -126,10 +142,10 @@ const StudentDashboard = () => {
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          
+
           {/* Left Panel: Session trackers & pending feedback */}
           <div className="lg:col-span-2 space-y-8">
-            
+
             {/* Upcoming Session list */}
             <div className="space-y-4">
               <h3 className="text-lg font-bold text-slate-900 font-sans flex items-center gap-2">
@@ -218,9 +234,9 @@ const StudentDashboard = () => {
 
       {/* Review Dialog Modal */}
       {reviewBooking && (
-        <Modal 
-          isOpen={!!reviewBooking} 
-          onClose={() => setReviewBooking(null)} 
+        <Modal
+          isOpen={!!reviewBooking}
+          onClose={() => setReviewBooking(null)}
           title={`Submit Feedback for ${reviewBooking.mentorName}`}
         >
           {reviewSuccess ? (

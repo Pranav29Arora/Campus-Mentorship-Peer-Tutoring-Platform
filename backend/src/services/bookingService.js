@@ -2,6 +2,7 @@ const supabase = require('../config/supabase');
 const notificationService = require('./notificationService');
 const { sendBookingEmail } = require('../utils/sendEmail');
 const { emitBookingUpdate, emitAvailabilityUpdate } = require('../utils/socketEmitter');
+const { invalidateMentorsCache } = require('./mentorService');
 
 const formatBooking = (b) => {
   const studentName = b.student?.name || 'Junior Student';
@@ -236,7 +237,8 @@ const createBooking = async (studentId, { mentorId, slotId }) => {
     console.error('[Email Error] Failed to send booking notification email:', emailErr.message || emailErr);
   }
 
-  // 10. Broadcast real-time update to all connected clients
+  // 10. Broadcast real-time update to all connected clients & invalidate mentor slot cache
+  invalidateMentorsCache();
   emitBookingUpdate('created', { booking: resultBooking, mentorId, studentId });
   emitAvailabilityUpdate('booked', { mentorId, slotId, date: slot.date, startTime: slot.start_time });
 
@@ -346,7 +348,8 @@ const updateBookingStatus = async (userId, role, bookingId, { status }) => {
     });
   }
 
-  // Broadcast real-time update
+  // Broadcast real-time update & invalidate mentor slot cache
+  invalidateMentorsCache();
   emitBookingUpdate(status, { bookingId, status, mentorId: booking.mentor_id, studentId: booking.student_id });
   if (status === 'cancelled') {
     emitAvailabilityUpdate('freed', { mentorId: booking.mentor_id, date: booking.date, startTime: booking.start_time });
@@ -385,14 +388,23 @@ const deleteBooking = async (userId, role, bookingId) => {
     throw new Error('Unauthorized action.');
   }
 
-  // Delete the booking
-  const { error: deleteErr } = await supabase
+  // Delete the booking (check returned rows in case RLS blocks DELETE)
+  const { data: deletedRows, error: deleteErr } = await supabase
     .from('bookings')
     .delete()
-    .eq('id', bookingId);
+    .eq('id', bookingId)
+    .select('id');
 
   if (deleteErr) {
     throw new Error(`Failed to delete session: ${deleteErr.message}`);
+  }
+
+  // Fallback if Supabase RLS policy prevents hard DELETE: mark cancelled so slot & schedule stay consistent
+  if (!deletedRows || deletedRows.length === 0) {
+    await supabase
+      .from('bookings')
+      .update({ status: 'cancelled', updated_at: new Date().toISOString() })
+      .eq('id', bookingId);
   }
 
   // If this was an upcoming session, revert availability slot back to 'available'
@@ -407,15 +419,89 @@ const deleteBooking = async (userId, role, bookingId) => {
     emitAvailabilityUpdate('freed', { mentorId: booking.mentor_id, date: booking.date, startTime: booking.start_time });
   }
 
-  // Broadcast deletion
+  // Broadcast deletion & invalidate mentor slot cache
+  invalidateMentorsCache();
   emitBookingUpdate('deleted', { bookingId, mentorId: booking.mentor_id, studentId: booking.student_id });
 
   return { success: true, message: 'Session deleted successfully.' };
+};
+
+/**
+ * Verifies whether an authenticated user is authorized to join a video room
+ * for a given booking ID.
+ */
+const verifyRoomParticipant = async (userId, role, bookingId) => {
+  if (!bookingId) {
+    return { allowed: false, reason: 'Missing session room ID.' };
+  }
+  if (role === 'admin') {
+    return { allowed: true, exists: true };
+  }
+
+  try {
+    const { data: booking, error } = await supabase
+      .from('bookings')
+      .select('id, student_id, status, mentor:mentor_id (user_id)')
+      .eq('id', bookingId)
+      .maybeSingle();
+
+    if (error || !booking) {
+      return { allowed: true, exists: false };
+    }
+
+    const isStudent = booking.student_id === userId;
+    const isMentor = booking.mentor?.user_id === userId;
+
+    if (!isStudent && !isMentor) {
+      return { allowed: false, reason: 'You are not a participant of this tutoring session.' };
+    }
+
+    if (booking.status === 'cancelled') {
+      return { allowed: false, reason: 'This tutoring session has been cancelled.' };
+    }
+
+    return { allowed: true, exists: true };
+  } catch (err) {
+    console.warn('[BookingService] Room participant check skipped:', err.message);
+    return { allowed: true, exists: false };
+  }
+};
+
+/**
+ * Updates live meeting_status ('disconnected' | 'connecting' | 'connected')
+ * on the booking record and broadcasts the update.
+ */
+const updateMeetingStatus = async (bookingId, meetingStatus) => {
+  if (!bookingId || !['disconnected', 'connecting', 'connected'].includes(meetingStatus)) {
+    return;
+  }
+
+  try {
+    const { data: booking } = await supabase
+      .from('bookings')
+      .update({ meeting_status: meetingStatus, updated_at: new Date().toISOString() })
+      .eq('id', bookingId)
+      .select('id, student_id, mentor_id, meeting_status')
+      .maybeSingle();
+
+    if (booking) {
+      emitBookingUpdate('meeting_status', {
+        bookingId: booking.id,
+        meetingStatus: booking.meeting_status,
+        mentorId: booking.mentor_id,
+        studentId: booking.student_id
+      });
+    }
+  } catch (err) {
+    console.warn('[BookingService] Failed to update meeting_status:', err.message);
+  }
 };
 
 module.exports = {
   getBookings,
   createBooking,
   updateBookingStatus,
-  deleteBooking
+  deleteBooking,
+  verifyRoomParticipant,
+  updateMeetingStatus
 };

@@ -9,7 +9,8 @@ import ReviewList from '../components/reviews/ReviewList';
 import BookingModal from '../components/booking/BookingModal';
 import { mentorService } from '../services/mentorService';
 import { AuthContext } from '../context/AuthContext';
-import { Calendar, Star, BookOpen, ChevronLeft, Award, CheckCircle, Sparkles, ShieldCheck } from 'lucide-react';
+import { getAppSocket } from '../services/socket';
+import { Calendar, Star, Clock, ChevronLeft, Award, CheckCircle, ShieldCheck } from 'lucide-react';
 import Button from '../components/common/Button';
 
 const MentorDetails = () => {
@@ -19,26 +20,39 @@ const MentorDetails = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [bookingOpen, setBookingOpen] = useState(false);
+  const [preselectedSlot, setPreselectedSlot] = useState(null);
   const [bookingError, setBookingError] = useState('');
 
   useEffect(() => {
-    loadMentorProfile();
+    loadMentorProfile(false);
+
+    const socket = getAppSocket();
+    const handleLiveSync = () => {
+      loadMentorProfile(true);
+    };
+    socket.on('availability_updated', handleLiveSync);
+    socket.on('booking_updated', handleLiveSync);
+
+    return () => {
+      socket.off('availability_updated', handleLiveSync);
+      socket.off('booking_updated', handleLiveSync);
+    };
   }, [id]);
 
-  const loadMentorProfile = async () => {
-    setLoading(true);
+  const loadMentorProfile = async (silent = false) => {
+    if (!silent) setLoading(true);
     setError(null);
     try {
       const data = await mentorService.getMentorById(id);
       setMentor(data);
     } catch (err) {
-      setError(err.message || 'Failed to load mentor details.');
+      if (!silent) setError(err.message || 'Failed to load mentor details.');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
-  const handleBookClick = () => {
+  const handleBookClick = (slot = null) => {
     setBookingError('');
     if (!user) {
       setBookingError('You must sign in as a student to schedule tutoring.');
@@ -48,6 +62,7 @@ const MentorDetails = () => {
       setBookingError('Only student accounts are authorized to book tutoring.');
       return;
     }
+    setPreselectedSlot(slot);
     setBookingOpen(true);
   };
 
@@ -80,7 +95,7 @@ const MentorDetails = () => {
       <Navbar />
 
       <div className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 text-left">
-        
+
         {/* Back Link */}
         <Link to="/mentors" className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-brand-600 transition-colors mb-6">
           <ChevronLeft className="w-4 h-4" />
@@ -94,10 +109,10 @@ const MentorDetails = () => {
         )}
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          
+
           {/* Left / Center: Profile Bio & Reviews */}
           <div className="lg:col-span-2 space-y-6">
-            
+
             {/* Main Profile Info Card */}
             <div className="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200 shadow-sm space-y-6">
               <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5">
@@ -116,7 +131,7 @@ const MentorDetails = () => {
                   <p className="text-sm font-bold text-brand-600">
                     {mentor.department} • <span className="text-slate-600 font-medium">{mentor.year}th Year</span>
                   </p>
-                  
+
                   {/* Rating */}
                   <div className="flex items-center justify-center sm:justify-start gap-2 pt-0.5">
                     <RatingStars rating={mentor.rating} size={16} />
@@ -145,7 +160,7 @@ const MentorDetails = () => {
                     ))}
                   </div>
                 </div>
-                
+
                 <div>
                   <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Key Expertise</h4>
                   <div className="flex flex-wrap gap-1.5">
@@ -193,9 +208,47 @@ const MentorDetails = () => {
                 </div>
               </div>
 
-              <Button 
-                variant="primary" 
-                onClick={handleBookClick} 
+              {/* Live Available Slots Preview */}
+              <div className="space-y-2 pt-2 border-t border-slate-100">
+                <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                  Open Slots ({(mentor.availability || []).filter(s => s.status === 'available').length})
+                </p>
+                {(mentor.availability || []).filter(s => s.status === 'available').length === 0 ? (
+                  <p className="text-xs text-slate-400 italic py-2">
+                    No open slots published right now.
+                  </p>
+                ) : (
+                  <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
+                    {(mentor.availability || [])
+                      .filter(s => s.status === 'available')
+                      .slice(0, 6)
+                      .map(slot => (
+                        <button
+                          key={slot.id}
+                          type="button"
+                          onClick={() => handleBookClick(slot)}
+                          className="w-full p-2.5 rounded-xl border border-slate-200 hover:border-brand-400 hover:bg-brand-50/50 text-left transition-all flex items-center justify-between gap-2 cursor-pointer"
+                        >
+                          <div>
+                            <p className="text-xs font-bold text-slate-800">{slot.date}</p>
+                            <p className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5">
+                              <Clock className="w-3 h-3 text-brand-600" />
+                              {slot.startTime} - {slot.endTime}
+                            </p>
+                            <p className="text-[10px] text-brand-600 font-semibold mt-0.5">{slot.subject}</p>
+                          </div>
+                          <span className="text-[10px] px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold">
+                            Book
+                          </span>
+                        </button>
+                      ))}
+                  </div>
+                )}
+              </div>
+
+              <Button
+                variant="primary"
+                onClick={() => handleBookClick(null)}
                 className="w-full py-3 shadow-md shadow-brand-500/25 font-bold"
                 icon={Calendar}
               >
@@ -219,7 +272,12 @@ const MentorDetails = () => {
         <BookingModal
           mentor={mentor}
           isOpen={bookingOpen}
-          onClose={() => setBookingOpen(false)}
+          initialSlot={preselectedSlot}
+          onClose={() => {
+            setBookingOpen(false);
+            setPreselectedSlot(null);
+            loadMentorProfile(true);
+          }}
         />
       )}
 

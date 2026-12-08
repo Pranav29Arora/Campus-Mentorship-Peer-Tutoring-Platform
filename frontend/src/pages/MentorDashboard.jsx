@@ -38,7 +38,7 @@ const MentorDashboard = () => {
   // Compute Mentor statistics
   const mentorBookings = bookings.filter(b => b.mentorId === user?.mentorId);
   const completedBookings = mentorBookings.filter(b => b.status === 'completed');
-  
+
   // Convert unbooked availability slots into pseudo-bookings
   const unbookedPseudoBookings = (availability || [])
     .filter(slot => slot.status === 'available')
@@ -46,17 +46,18 @@ const MentorDashboard = () => {
       id: slot.id,
       mentorId: slot.mentorId,
       studentId: '',
-      studentName: 'Open Slot (No Student Yet)',
+      studentName: 'Open Slot (Awaiting Student)',
       subject: slot.subject,
       date: slot.date,
       startTime: slot.startTime,
       endTime: slot.endTime,
-      status: 'upcoming'
+      status: 'upcoming',
+      isOpenSlot: true
     }));
 
   // Combine real booked sessions and unbooked slots
   const allScheduled = [...mentorBookings.filter(b => b.status === 'upcoming'), ...unbookedPseudoBookings];
-  
+
   // Sort by date and startTime
   allScheduled.sort((a, b) => {
     const dateDiff = new Date(a.date) - new Date(b.date);
@@ -78,7 +79,7 @@ const MentorDashboard = () => {
       <Navbar />
 
       <div className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10 text-left">
-        
+
         {/* Welcome Header */}
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-8">
           <div>
@@ -91,7 +92,7 @@ const MentorDashboard = () => {
               Academic mentoring portal for <strong className="text-slate-800 font-bold">{user?.name}</strong>. Manage bookings and publish time slots.
             </p>
           </div>
-          
+
           <div className="flex gap-2.5">
             <Link to="/mentor/availability">
               <Button variant="primary" size="sm" icon={PlusCircle} className="font-bold shadow-md shadow-brand-500/25">
@@ -136,10 +137,10 @@ const MentorDashboard = () => {
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          
+
           {/* Left Panel: Schedules */}
           <div className="lg:col-span-2 space-y-8">
-            
+
             {/* Today's appointments */}
             <div className="space-y-4">
               <h3 className="text-lg font-bold text-slate-900 font-sans flex items-center gap-2">

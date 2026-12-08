@@ -1,28 +1,41 @@
-import React, { useContext, useState } from 'react';
+import React, { useContext, useEffect, useState } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import Navbar from '../components/common/Navbar';
 import Footer from '../components/common/Footer';
 import Button from '../components/common/Button';
 import ErrorMessage from '../components/common/ErrorMessage';
-import { BookOpen, User, Award, Shield, Sparkles, CheckCircle2, Lock, Mail } from 'lucide-react';
+import { BookOpen, User, Award, Shield, Sparkles, Lock, Mail } from 'lucide-react';
 
 const Login = () => {
   const { login, error, clearError } = useContext(AuthContext);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [localError, setLocalError] = useState('');
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
 
   const redirectPath = location.state?.from?.pathname;
 
+  useEffect(() => {
+    clearError();
+  }, []);
+
   const handleLoginSubmit = async (e) => {
     e.preventDefault();
-    if (!email || !password) return;
+    setLocalError('');
+    clearError();
+
+    const cleanEmail = email.trim();
+    if (!cleanEmail || !password) {
+      setLocalError('Please enter both your email address and password.');
+      return;
+    }
+
     setLoading(true);
     try {
-      const loggedUser = await login(email, password);
+      const loggedUser = await login(cleanEmail, password);
       if (redirectPath) {
         navigate(redirectPath, { replace: true });
       } else {
@@ -36,6 +49,7 @@ const Login = () => {
   };
 
   const handleQuickFill = (roleType) => {
+    setLocalError('');
     clearError();
     if (roleType === 'student') {
       setEmail('student@campusconnect.com');
@@ -107,7 +121,15 @@ const Login = () => {
               <p className="text-sm text-slate-500">Sign in to your CampusConnect account to continue</p>
             </div>
 
-            {error && <ErrorMessage message={error} onRetry={clearError} />}
+            {(localError || error) && (
+              <ErrorMessage
+                message={localError || error}
+                onRetry={() => {
+                  setLocalError('');
+                  clearError();
+                }}
+              />
+            )}
 
             {/* Form */}
             <form onSubmit={handleLoginSubmit} className="space-y-4">

@@ -1,4 +1,5 @@
 const supabase = require('../config/supabase');
+const { invalidateMentorsCache } = require('./mentorService');
 
 const formatReview = (r) => ({
   id: r.id,
@@ -118,6 +119,8 @@ const createReview = async (studentId, reviewData) => {
       .from('mentors')
       .update({ rating: avg })
       .eq('id', booking.mentor_id);
+
+    invalidateMentorsCache();
   }
 
   return {

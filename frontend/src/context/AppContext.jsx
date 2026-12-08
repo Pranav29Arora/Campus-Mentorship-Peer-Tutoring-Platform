@@ -88,8 +88,8 @@ export const AppProvider = ({ children }) => {
     };
   }, [user?.id, user?.role, user?.mentorId]);
 
-  const fetchMentors = async (filters = {}) => {
-    setLoading(true);
+  const fetchMentors = async (filters = {}, { silent = false } = {}) => {
+    if (!silent) setLoading(true);
     setError(null);
     try {
       const data = await mentorService.getMentors(filters);
@@ -97,7 +97,7 @@ export const AppProvider = ({ children }) => {
     } catch (err) {
       setError(err.message || 'Failed to fetch mentors list.');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 

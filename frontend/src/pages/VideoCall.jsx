@@ -2,15 +2,22 @@ import React, { useContext, useEffect, useRef, useState, useCallback } from 'rea
 import { useParams, useNavigate } from 'react-router-dom';
 import Navbar from '../components/common/Navbar';
 import Footer from '../components/common/Footer';
+import WhiteboardPanel from '../components/video/WhiteboardPanel';
+import CodePadPanel from '../components/video/CodePadPanel';
 import { AuthContext } from '../context/AuthContext';
 import { AppContext } from '../context/AppContext';
+import { storage } from '../utils/storage';
+import { getSignalingServerConfig, getIceServers } from '../utils/webrtcConfig';
 import { 
   Video, VideoOff, Mic, MicOff, MonitorUp, PhoneOff, Users, 
   MessageSquare, Maximize2, Minimize2, Grid, Tv, Send, 
-  Sparkles, X, MonitorCheck, AlertTriangle, RefreshCw, FlipHorizontal
+  Sparkles, X, AlertTriangle, RefreshCw, FlipHorizontal,
+  PenTool, Code2, Hand, Smile, Paperclip, FileText, Download, Clock
 } from 'lucide-react';
 import { io } from 'socket.io-client';
 import Peer from 'peerjs';
+
+const QUICK_REACTIONS = ['👍', '👏', '❓', '💡', '🎉'];
 
 // Global media track registry so no camera or microphone track can ever be orphaned across unmounts
 const globalActiveMediaTracks = new Set();
@@ -28,6 +35,7 @@ const VideoCall = () => {
   const [peerName, setPeerName] = useState('Remote Participant');
   const [connectionState, setConnectionState] = useState('connecting'); // 'connecting' | 'connected'
   const [cameraPermissionError, setCameraPermissionError] = useState(null);
+  const [roomError, setRoomError] = useState(null);
 
   // Media & Layout controls
   const [cameraActive, setCameraActive] = useState(true);
@@ -37,14 +45,24 @@ const VideoCall = () => {
   const [peerMediaState, setPeerMediaState] = useState({ camera: true, mic: true });
   const [isMirrored, setIsMirrored] = useState(true); // Mirrored for natural right-profile orientation
 
-  // UI & View Mode controls
-  const [viewMode, setViewMode] = useState('stage'); // 'stage' | 'grid'
+  // UI & View Mode controls ('stage' | 'grid' | 'whiteboard' | 'code')
+  const [viewMode, setViewMode] = useState('stage');
   const [activeTab, setActiveTab] = useState(null); // null | 'chat' | 'participants'
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [socketInstance, setSocketInstance] = useState(null);
+
+  // Interactive Classroom States (Whiteboard, CodePad, Reactions, Hand Raise, Timer)
+  const [whiteboardStrokes, setWhiteboardStrokes] = useState([]);
+  const [codePadState, setCodePadState] = useState({ code: '', language: 'javascript' });
+  const [handRaised, setHandRaised] = useState(false);
+  const [peerHandRaised, setPeerHandRaised] = useState(false);
+  const [showReactionPicker, setShowReactionPicker] = useState(false);
+  const [floatingReactions, setFloatingReactions] = useState([]);
+  const [sessionSeconds, setSessionSeconds] = useState(0);
 
   // In-call Chat state
   const [chatMessages, setChatMessages] = useState([
-    { id: 1, senderName: 'System', text: 'Welcome to the tutoring video session! Screen sharing and live chat are enabled.', time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), isSystem: true }
+    { id: 1, senderName: 'System', text: 'Welcome to the live classroom! Audio, video, screen share, whiteboard, code pad, and file sharing are ready.', time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), isSystem: true }
   ]);
   const [newMessage, setNewMessage] = useState('');
   const [unreadChatCount, setUnreadChatCount] = useState(0);
@@ -54,6 +72,8 @@ const VideoCall = () => {
   const remoteVideoRef = useRef(null);
   const remoteAudioRef = useRef(null);
   const screenVideoRef = useRef(null);
+  const fileInputRef = useRef(null);
+  const activeTabRef = useRef(null);
   const activeRemotePeerIdRef = useRef(null);
   const socketRef = useRef(null);
   const peerRef = useRef(null);
@@ -68,6 +88,25 @@ const VideoCall = () => {
   const mountedVideoElementsRef = useRef(new Set());
   const initSessionIdRef = useRef(0);
   const isTogglingCameraRef = useRef(false);
+
+  // Keep activeTabRef synced to avoid stale closures in Socket.io listeners
+  useEffect(() => {
+    activeTabRef.current = activeTab;
+  }, [activeTab]);
+
+  // Live session elapsed timer
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setSessionSeconds(prev => prev + 1);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const formatTimer = (secs) => {
+    const mins = Math.floor(secs / 60).toString().padStart(2, '0');
+    const rem = (secs % 60).toString().padStart(2, '0');
+    return `${mins}:${rem}`;
+  };
 
   // Current Session info
   const booking = bookings.find(b => b.id === bookingId);
@@ -201,6 +240,7 @@ const VideoCall = () => {
       } catch (e) {}
       socketRef.current = null;
     }
+    setSocketInstance(null);
     if (peerRef.current) {
       try { peerRef.current.destroy(); } catch (e) {}
       peerRef.current = null;
@@ -374,59 +414,57 @@ const VideoCall = () => {
     }
   };
 
+  // Helper to attach an active call's listeners consistently for both incoming and outgoing calls
+  const attachCallListeners = useCallback((call, bindRemoteStream) => {
+    currentCallRef.current = call;
+    activeRemotePeerIdRef.current = call.peer;
+
+    call.on('stream', (incomingRemoteStream) => {
+      bindRemoteStream(incomingRemoteStream);
+    });
+
+    call.on('close', () => {
+      console.log('[WebRTC] Peer call closed');
+      setRemoteStream(null);
+      remoteStreamRef.current = null;
+      activeRemotePeerIdRef.current = null;
+      setConnectionState('connecting');
+    });
+
+    call.on('error', (err) => {
+      console.error('[PeerJS] Call error:', err);
+    });
+  }, []);
+
   // 2. Setup WebRTC & Socket.io Signaling with strict ordering
   const setupWebRTCAndSignaling = (stream) => {
-    const apiBase = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5001/api';
-    const serverUrl = apiBase.replace(/\/api\/?$/, '');
+    const { socketUrl, targetHost, targetPort, isSecure } = getSignalingServerConfig();
+    const iceServers = getIceServers();
+    const token = storage.getToken();
 
-    let targetHost = window.location.hostname;
-    let targetPort = 5001;
-    let isSecure = window.location.protocol === 'https:';
-
-    try {
-      const urlObj = new URL(serverUrl);
-      targetHost = urlObj.hostname || window.location.hostname;
-      if ((targetHost === 'localhost' || targetHost === '127.0.0.1') && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
-        targetHost = window.location.hostname;
-      }
-      if (urlObj.port) {
-        targetPort = parseInt(urlObj.port);
-      } else {
-        targetPort = isSecure ? 443 : 80;
-      }
-      isSecure = urlObj.protocol === 'https:';
-    } catch (e) {
-      console.warn('[WebRTC] Error parsing serverUrl:', e);
-    }
-
-    const socketUrl = `${window.location.protocol}//${targetHost}:${targetPort}`;
     console.log(`[WebRTC] Connecting signaling socket to: ${socketUrl}`);
     const socket = io(socketUrl, {
       transports: ['websocket', 'polling'],
-      reconnectionAttempts: 10
+      reconnectionAttempts: 10,
+      auth: token && token !== 'null' ? { token } : undefined
     });
     socketRef.current = socket;
+    setSocketInstance(socket);
 
-    console.log(`[WebRTC] Initializing PeerJS: host=${targetHost}, port=${targetPort}, secure=${isSecure}`);
+    console.log(`[WebRTC] Initializing PeerJS: host=${targetHost}, port=${targetPort}, secure=${isSecure}, iceServers=${iceServers.length}`);
     const peer = new Peer(undefined, {
       host: targetHost,
       port: targetPort,
       secure: isSecure,
       path: '/peerjs',
       config: {
-        iceServers: [
-          { urls: 'stun:stun.l.google.com:19302' },
-          { urls: 'stun:stun1.l.google.com:19302' },
-          { urls: 'stun:stun2.l.google.com:19302' },
-          { urls: 'stun:stun3.l.google.com:19302' },
-          { urls: 'stun:stun4.l.google.com:19302' }
-        ],
+        iceServers,
         iceCandidatePoolSize: 10
       }
     });
     peerRef.current = peer;
 
-    // Helper to safely bind incoming stream to state and video element
+    // Helper to safely bind incoming stream to state and audio/video elements
     const bindRemoteStream = (remoteMediaStream) => {
       if (!remoteMediaStream) return;
       console.log('[WebRTC] 5. Stream received from peer! Tracks:', remoteMediaStream.getTracks().map(t => `${t.kind}:${t.enabled}`));
@@ -445,65 +483,53 @@ const VideoCall = () => {
       }
     };
 
+    const callRemotePeer = (remotePeerId) => {
+      if (!remotePeerId || remotePeerId === peer.id) return;
+      activeRemotePeerIdRef.current = remotePeerId;
+      const currentStream = localStreamRef.current || stream;
+      console.log(`[WebRTC] Calling peer ${remotePeerId} with local stream...`);
+      const outgoingCall = peer.call(remotePeerId, currentStream);
+      if (outgoingCall) {
+        attachCallListeners(outgoingCall, bindRemoteStream);
+      }
+    };
+
     // Step b: Register peer.on("call") to answer with my stream BEFORE joining the room
     peer.on('call', (incomingCall) => {
       console.log('[WebRTC] 4. peer.on("call"): Incoming call received from remote peerId:', incomingCall.peer);
-      currentCallRef.current = incomingCall;
-      activeRemotePeerIdRef.current = incomingCall.peer;
-
       const currentStream = localStreamRef.current || stream;
       incomingCall.answer(currentStream);
-
-      incomingCall.on('stream', (incomingRemoteStream) => {
-        bindRemoteStream(incomingRemoteStream);
-      });
-
-      incomingCall.on('close', () => {
-        console.log('[WebRTC] Incoming call closed');
-        setRemoteStream(null);
-        remoteStreamRef.current = null;
-        activeRemotePeerIdRef.current = null;
-        setConnectionState('connecting');
-      });
-
-      incomingCall.on('error', (err) => {
-        console.error('[PeerJS] Incoming call error:', err);
-      });
+      attachCallListeners(incomingCall, bindRemoteStream);
     });
 
     peer.on('error', (err) => {
       console.error('[PeerJS] Peer error:', err);
     });
 
-    // Step c: Register socket.on("user-connected") so the user already in the room calls newcomer with peer.call(remotePeerId, stream)
+    // Step c: Register socket.on("user-connected") so existing user calls newcomer
     socket.on('user-connected', (data) => {
       const remotePeerId = typeof data === 'object' && data !== null ? data.peerId : data;
       console.log('[WebRTC] 3. socket.on("user-connected"): Newcomer peerId =', remotePeerId);
+      callRemotePeer(remotePeerId);
+    });
 
-      if (!remotePeerId || remotePeerId === peer.id) return;
-      activeRemotePeerIdRef.current = remotePeerId;
+    // Deterministic fallback: if room already had a peer when we joined and no call started within 1.5s, call them
+    socket.on('room-participants', (participants) => {
+      if (!Array.isArray(participants) || participants.length === 0) return;
+      const remotePeer = participants.find(p => p.peerId && p.peerId !== peer.id);
+      if (!remotePeer) return;
+      if (remotePeer.userName) setPeerName(remotePeer.userName);
+      if (remotePeer.handRaised) setPeerHandRaised(true);
+      activeRemotePeerIdRef.current = remotePeer.peerId;
+      setTimeout(() => {
+        if (!isUnmountedRef.current && !remoteStreamRef.current && peerRef.current && activeRemotePeerIdRef.current) {
+          callRemotePeer(activeRemotePeerIdRef.current);
+        }
+      }, 1500);
+    });
 
-      const currentStream = localStreamRef.current || stream;
-      console.log(`[WebRTC] Calling newcomer ${remotePeerId} with my local stream...`);
-
-      const outgoingCall = peer.call(remotePeerId, currentStream);
-      currentCallRef.current = outgoingCall;
-
-      outgoingCall.on('stream', (incomingRemoteStream) => {
-        bindRemoteStream(incomingRemoteStream);
-      });
-
-      outgoingCall.on('close', () => {
-        console.log('[WebRTC] Outgoing call closed');
-        setRemoteStream(null);
-        remoteStreamRef.current = null;
-        activeRemotePeerIdRef.current = null;
-        setConnectionState('connecting');
-      });
-
-      outgoingCall.on('error', (err) => {
-        console.error('[PeerJS] Outgoing call error:', err);
-      });
+    socket.on('room-error', ({ message }) => {
+      setRoomError(message || 'You are not authorized to access this tutoring room.');
     });
 
     // Step d: Only after peer.on("open") fires, emit "join-room" with roomId and my peer ID
@@ -515,11 +541,13 @@ const VideoCall = () => {
         bookingId,
         peerId: localPeerId,
         userId: user?.id || `user_${Date.now()}`,
-        userName: user?.name || 'Participant'
+        userName: user?.name || 'Participant',
+        role: user?.role || 'student',
+        token
       });
     });
 
-    // In-call UI and media relay listeners
+    // In-call UI, media, and classroom relay listeners
     socket.on('peer-media-state-change', ({ mediaType, enabled }) => {
       setPeerMediaState(prev => ({ ...prev, [mediaType]: enabled }));
     });
@@ -529,7 +557,41 @@ const VideoCall = () => {
       if (isSharing) setViewMode('stage');
     });
 
-    socket.on('receive-message', ({ message, senderName, role, timestamp }) => {
+    socket.on('peer-hand-raise', ({ raised, userName }) => {
+      setPeerHandRaised(!!raised);
+      if (raised) {
+        setChatMessages(prev => [
+          ...prev,
+          {
+            id: Date.now(),
+            senderName: 'System',
+            text: `${userName || peerName} raised their hand.`,
+            time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            isSystem: true
+          }
+        ]);
+      }
+    });
+
+    socket.on('receive-reaction', ({ id, emoji, senderName }) => {
+      const reactionId = id || `${Date.now()}_${Math.random()}`;
+      setFloatingReactions(prev => [...prev.slice(-8), { id: reactionId, emoji, senderName }]);
+      setTimeout(() => {
+        setFloatingReactions(prev => prev.filter(r => r.id !== reactionId));
+      }, 2600);
+    });
+
+    socket.on('whiteboard-sync', ({ strokes }) => {
+      if (Array.isArray(strokes)) setWhiteboardStrokes(strokes);
+    });
+
+    socket.on('code-sync', (payload) => {
+      if (payload && typeof payload.code === 'string') {
+        setCodePadState({ code: payload.code, language: payload.language || 'javascript' });
+      }
+    });
+
+    socket.on('receive-message', ({ message, senderName, role, timestamp, attachment }) => {
       setChatMessages(prev => [
         ...prev,
         {
@@ -537,11 +599,12 @@ const VideoCall = () => {
           senderName,
           role,
           text: message,
+          attachment: attachment || null,
           time: timestamp || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
           isSystem: false
         }
       ]);
-      setUnreadChatCount(prev => (activeTab === 'chat' ? 0 : prev + 1));
+      setUnreadChatCount(prev => (activeTabRef.current === 'chat' ? 0 : prev + 1));
     });
 
     socket.on('user-disconnected', () => {
@@ -551,9 +614,43 @@ const VideoCall = () => {
       remoteStreamRef.current = null;
       activeRemotePeerIdRef.current = null;
       setPeerScreenShareActive(false);
+      setPeerHandRaised(false);
       if (remoteVideoRef.current) remoteVideoRef.current.srcObject = null;
       if (remoteAudioRef.current) remoteAudioRef.current.srcObject = null;
     });
+  };
+
+  // Shared helper to swap a video track (camera or screen) or renegotiate if the call began audio-only
+  const replaceOrRenegotiateVideoTrack = async (newVideoTrack, fallbackStream) => {
+    const pc = currentCallRef.current?.peerConnection;
+    if (pc) {
+      const senders = pc.getSenders();
+      let videoSender = senders.find(s => s.track?.kind === 'video');
+      if (!videoSender && newVideoTrack) {
+        videoSender = senders.find(s => !s.track && pc.getTransceivers?.().some(t => t.sender === s && t.receiver?.track?.kind === 'video'));
+      }
+      if (videoSender) {
+        await videoSender.replaceTrack(newVideoTrack);
+        return;
+      }
+    }
+
+    // If the session started without a video sender (e.g. audio-only) and we now have a track, re-call the active peer
+    if (newVideoTrack && peerRef.current && activeRemotePeerIdRef.current && fallbackStream) {
+      try {
+        const reCall = peerRef.current.call(activeRemotePeerIdRef.current, fallbackStream);
+        if (reCall) {
+          attachCallListeners(reCall, (remoteMediaStream) => {
+            registerStreamTracks(remoteMediaStream);
+            remoteStreamRef.current = remoteMediaStream;
+            setRemoteStream(remoteMediaStream);
+            setConnectionState('connected');
+          });
+        }
+      } catch (err) {
+        console.warn('[WebRTC] Video renegotiation failed:', err);
+      }
+    }
   };
 
   // Toggle Camera On/Off (Physically releases camera hardware so laptop LED turns off)
@@ -577,16 +674,9 @@ const VideoCall = () => {
           });
         }
 
-        // Inform WebRTC peer connection sender
-        if (currentCallRef.current?.peerConnection) {
-          const senders = currentCallRef.current.peerConnection.getSenders();
-          const videoSender = senders.find(s => s.track?.kind === 'video');
-          if (videoSender) {
-            try {
-              await videoSender.replaceTrack(null);
-            } catch (e) {}
-          }
-        }
+        try {
+          await replaceOrRenegotiateVideoTrack(null, null);
+        } catch (e) {}
 
         // Trigger state updates with remaining audio tracks
         const remainingTracks = (localStreamRef.current?.getTracks() || []);
@@ -595,13 +685,11 @@ const VideoCall = () => {
         setLocalStream(freshStream);
         setCameraActive(false);
 
-        if (socketRef.current) {
-          socketRef.current.emit('media-state-change', {
-            bookingId,
-            mediaType: 'camera',
-            enabled: false
-          });
-        }
+        socketRef.current?.emit('media-state-change', {
+          bookingId,
+          mediaType: 'camera',
+          enabled: false
+        });
       } else {
         // TURN CAMERA ON: acquire a new hardware track and replace in WebRTC peer
         console.log('[WebRTC] Turning camera back ON...');
@@ -625,37 +713,27 @@ const VideoCall = () => {
         stream.getVideoTracks().forEach(t => stream.removeTrack(t));
         stream.addTrack(newVideoTrack);
 
-        // Replace track in WebRTC peer connection
-        if (currentCallRef.current?.peerConnection) {
-          const senders = currentCallRef.current.peerConnection.getSenders();
-          let videoSender = senders.find(s => s.track?.kind === 'video');
-          if (!videoSender) {
-            videoSender = senders.find(s => !s.track || s.track === null);
-          }
-          if (videoSender) {
-            try {
-              await videoSender.replaceTrack(newVideoTrack);
-            } catch (e) {
-              console.warn('[WebRTC] replaceTrack error:', e);
-            }
-          }
-        }
-
         const freshStream = new MediaStream(stream.getTracks());
         localStreamRef.current = freshStream;
         setLocalStream(freshStream);
         setCameraActive(true);
+        setCameraPermissionError(null);
 
-        if (socketRef.current) {
-          socketRef.current.emit('media-state-change', {
-            bookingId,
-            mediaType: 'camera',
-            enabled: true
-          });
+        try {
+          await replaceOrRenegotiateVideoTrack(newVideoTrack, freshStream);
+        } catch (e) {
+          console.warn('[WebRTC] replaceTrack error:', e);
         }
+
+        socketRef.current?.emit('media-state-change', {
+          bookingId,
+          mediaType: 'camera',
+          enabled: true
+        });
       }
     } catch (err) {
       console.error('[WebRTC] Error toggling camera:', err);
+      setCameraPermissionError('Could not access camera. Please check browser permissions.');
     } finally {
       isTogglingCameraRef.current = false;
     }
@@ -672,13 +750,11 @@ const VideoCall = () => {
     }
     setMicActive(newMicState);
 
-    if (socketRef.current) {
-      socketRef.current.emit('media-state-change', {
-        bookingId,
-        mediaType: 'mic',
-        enabled: newMicState
-      });
-    }
+    socketRef.current?.emit('media-state-change', {
+      bookingId,
+      mediaType: 'mic',
+      enabled: newMicState
+    });
   };
 
   // Real Screen Share (`getDisplayMedia`) Toggle
@@ -692,7 +768,6 @@ const VideoCall = () => {
 
   const startScreenSharing = async () => {
     try {
-      // 1. Request display stream from browser
       const displayStream = await navigator.mediaDevices.getDisplayMedia({
         video: { cursor: 'always' },
         audio: false
@@ -709,42 +784,28 @@ const VideoCall = () => {
         screenVideoRef.current.srcObject = displayStream;
       }
 
-      // 2. Replace track in active WebRTC peer connection senders if connected
-      if (currentCallRef.current && currentCallRef.current.peerConnection) {
-        const senders = currentCallRef.current.peerConnection.getSenders();
-        const videoSender = senders.find(s => s.track && s.track.kind === 'video');
-        if (videoSender) {
-          videoSender.replaceTrack(screenTrack);
-        }
-      }
+      const outgoingCombined = new MediaStream([
+        ...(localStreamRef.current?.getAudioTracks() || []),
+        screenTrack
+      ]);
+      await replaceOrRenegotiateVideoTrack(screenTrack, outgoingCombined);
 
-      // 3. Emit screen sharing event to room
-      if (socketRef.current) {
-        socketRef.current.emit('screen-share-change', {
-          bookingId,
-          isSharing: true
-        });
-      }
+      socketRef.current?.emit('screen-share-change', {
+        bookingId,
+        isSharing: true
+      });
 
-      // 4. Handle browser's native "Stop Sharing" floating bar event
+      // Handle browser's native "Stop Sharing" floating bar event
       screenTrack.onended = () => {
         stopScreenSharing();
       };
     } catch (err) {
-      console.warn('[ScreenShare] Real screen capture prompt canceled or unavailable. Enabling screen share demonstration overlay.', err);
-      // Demo mode screen share fallback
-      setScreenShareActive(true);
-      setViewMode('stage');
-      if (socketRef.current) {
-        socketRef.current.emit('screen-share-change', {
-          bookingId,
-          isSharing: true
-        });
-      }
+      console.warn('[ScreenShare] Screen share cancelled or denied:', err);
+      setScreenShareActive(false);
     }
   };
 
-  const stopScreenSharing = () => {
+  const stopScreenSharing = async () => {
     const currentScreenStream = screenStreamRef.current || screenStream;
     if (currentScreenStream) {
       currentScreenStream.getTracks().forEach(track => track.stop());
@@ -754,21 +815,95 @@ const VideoCall = () => {
     setScreenShareActive(false);
 
     // Restore camera video track in WebRTC sender
-    if (localStream && currentCallRef.current && currentCallRef.current.peerConnection) {
-      const cameraTrack = localStream.getVideoTracks()[0];
-      const senders = currentCallRef.current.peerConnection.getSenders();
-      const videoSender = senders.find(s => s.track && s.track.kind === 'video');
-      if (videoSender && cameraTrack) {
-        videoSender.replaceTrack(cameraTrack);
-      }
+    const cameraTrack = localStreamRef.current?.getVideoTracks()[0] || null;
+    try {
+      await replaceOrRenegotiateVideoTrack(cameraTrack, localStreamRef.current);
+    } catch (e) {
+      console.warn('[ScreenShare] Error restoring camera track:', e);
     }
 
-    if (socketRef.current) {
-      socketRef.current.emit('screen-share-change', {
-        bookingId,
-        isSharing: false
-      });
+    socketRef.current?.emit('screen-share-change', {
+      bookingId,
+      isSharing: false
+    });
+  };
+
+  // Toggle Raise Hand
+  const toggleHandRaise = () => {
+    const nextRaised = !handRaised;
+    setHandRaised(nextRaised);
+    socketRef.current?.emit('raise-hand', {
+      bookingId,
+      raised: nextRaised,
+      userName: user?.name || 'Participant'
+    });
+  };
+
+  // Send Quick Emoji Reaction
+  const handleSendReaction = (emoji) => {
+    const id = `${Date.now()}_self`;
+    setFloatingReactions(prev => [...prev.slice(-8), { id, emoji, senderName: 'You' }]);
+    setTimeout(() => {
+      setFloatingReactions(prev => prev.filter(r => r.id !== id));
+    }, 2600);
+    setShowReactionPicker(false);
+
+    socketRef.current?.emit('send-reaction', {
+      bookingId,
+      emoji,
+      senderName: user?.name || 'Participant'
+    });
+  };
+
+  // Share File / Image / Notes Attachment in Chat (up to 1.5 MB)
+  const handleFileShare = (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    if (file.size > 1.5 * 1024 * 1024) {
+      setChatMessages(prev => [
+        ...prev,
+        {
+          id: Date.now(),
+          senderName: 'System',
+          text: 'File too large. Please share files under 1.5 MB directly in chat.',
+          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          isSystem: true
+        }
+      ]);
+      return;
     }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const attachment = {
+        name: file.name,
+        type: file.type || 'application/octet-stream',
+        size: file.size,
+        dataUrl: reader.result
+      };
+      const msgObj = {
+        id: Date.now(),
+        senderName: user?.name || 'Participant',
+        role: user?.role || 'student',
+        text: `Shared file: ${file.name}`,
+        attachment,
+        time: timeStr,
+        isSystem: false
+      };
+      setChatMessages(prev => [...prev, msgObj]);
+      socketRef.current?.emit('send-message', {
+        bookingId,
+        message: msgObj.text,
+        senderName: msgObj.senderName,
+        role: msgObj.role,
+        timestamp: timeStr,
+        attachment
+      });
+    };
+    reader.readAsDataURL(file);
   };
 
   // Send In-Call Chat Message
@@ -788,7 +923,6 @@ const VideoCall = () => {
 
     setChatMessages(prev => [...prev, msgObj]);
 
-    // Emit over socket
     if (socketRef.current) {
       socketRef.current.emit('send-message', {
         bookingId,
@@ -884,10 +1018,13 @@ const VideoCall = () => {
     if (socketRef.current && peerRef.current) {
       console.log('[WebRTC] Manual sync requested by user');
       socketRef.current.emit('join-room', {
+        roomId: bookingId,
         bookingId,
         userId: user?.id || `user_${Date.now()}`,
         userName: user?.name || 'Participant',
-        peerId: peerRef.current.id
+        role: user?.role || 'student',
+        peerId: peerRef.current.id,
+        token: storage.getToken()
       });
     }
   };
@@ -899,6 +1036,22 @@ const VideoCall = () => {
       <Navbar />
 
       <div className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col">
+
+        {/* Room Authorization Error Banner */}
+        {roomError && (
+          <div className="glass-panel p-4 rounded-2xl border border-rose-500/40 bg-rose-500/10 flex items-center justify-between gap-3 mb-4">
+            <div className="flex items-center gap-3">
+              <AlertTriangle className="w-5 h-5 text-rose-400 flex-shrink-0" />
+              <p className="text-sm font-semibold text-rose-300">{roomError}</p>
+            </div>
+            <button
+              onClick={() => navigate(`/${user?.role || 'student'}/dashboard`)}
+              className="px-3 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 text-xs font-semibold border border-rose-500/30"
+            >
+              Back to Dashboard
+            </button>
+          </div>
+        )}
 
         {/* Camera Permission Error Banner */}
         {cameraPermissionError && (
@@ -924,10 +1077,14 @@ const VideoCall = () => {
               <Tv className="w-5 h-5 text-white" />
             </span>
             <div>
-              <h2 className="text-base font-bold text-white leading-tight flex items-center gap-2">
+              <h2 className="text-base font-bold text-white leading-tight flex items-center gap-2 flex-wrap">
                 {booking?.subject || 'Campus Tutoring Room'}
                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-brand-500/10 text-brand-400 border border-brand-500/20 font-bold uppercase tracking-wider">
-                  Live Meeting
+                  Live Class
+                </span>
+                <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-mono flex items-center gap-1">
+                  <Clock className="w-3 h-3 text-brand-400" />
+                  {formatTimer(sessionSeconds)}
                 </span>
               </h2>
               <p className="text-xs text-slate-400 mt-0.5">
@@ -936,33 +1093,29 @@ const VideoCall = () => {
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
-            {/* View Mode Toggle */}
+          <div className="flex items-center gap-2.5 flex-wrap">
+            {/* Workspace / View Mode Switcher */}
             <div className="flex items-center bg-slate-950 p-1 rounded-xl border border-slate-800">
-              <button
-                onClick={() => setViewMode('stage')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                  viewMode === 'stage'
-                    ? 'bg-brand-500 text-white shadow-sm'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-                title="Stage View (Featured speaker / screen share)"
-              >
-                <Tv className="w-3.5 h-3.5" />
-                Stage
-              </button>
-              <button
-                onClick={() => setViewMode('grid')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                  viewMode === 'grid'
-                    ? 'bg-brand-500 text-white shadow-sm'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-                title="Grid View (Equal tiles)"
-              >
-                <Grid className="w-3.5 h-3.5" />
-                Grid
-              </button>
+              {[
+                { id: 'stage', label: 'Stage', icon: Tv, title: 'Stage View (Speaker / Screen Share)' },
+                { id: 'grid', label: 'Grid', icon: Grid, title: 'Grid View (Equal tiles)' },
+                { id: 'whiteboard', label: 'Board', icon: PenTool, title: 'Interactive Shared Whiteboard' },
+                { id: 'code', label: 'Code', icon: Code2, title: 'Collaborative Code & Notes Pad' }
+              ].map(({ id, label, icon: Icon, title }) => (
+                <button
+                  key={id}
+                  onClick={() => setViewMode(id)}
+                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                    viewMode === id
+                      ? 'bg-brand-500 text-white shadow-sm'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                  title={title}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">{label}</span>
+                </button>
+              ))}
             </div>
 
             {/* Signal & Connection Status */}
@@ -990,13 +1143,90 @@ const VideoCall = () => {
         </div>
 
         {/* Main Stage Grid & Drawer Section */}
-        <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch mb-4 min-h-[500px]">
+        <div className="relative flex-1 grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch mb-4 min-h-[500px]">
           
-          {/* Video Stage Area */}
-          <div className={`${activeTab ? 'lg:col-span-8 xl:col-span-9' : 'lg:col-span-12'} transition-all duration-300 flex flex-col`}>
-            
-            {/* Screen Share Stage View (When someone is screen sharing) */}
-            {(screenShareActive || peerScreenShareActive) && viewMode === 'stage' ? (
+          {/* Floating Emoji Reactions Overlay */}
+          {floatingReactions.length > 0 && (
+            <div className="pointer-events-none fixed bottom-28 left-1/2 -translate-x-1/2 z-50 flex gap-3">
+              {floatingReactions.map(r => (
+                <div
+                  key={r.id}
+                  className="px-3 py-1.5 rounded-full bg-slate-900/90 border border-slate-700 shadow-2xl flex items-center gap-1.5 animate-bounce"
+                >
+                  <span className="text-xl">{r.emoji}</span>
+                  <span className="text-[11px] font-semibold text-slate-200">{r.senderName}</span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Video / Classroom Stage Area */}
+          <div className={`${activeTab ? 'lg:col-span-8 xl:col-span-9' : 'lg:col-span-12'} transition-all duration-300 flex flex-col gap-3`}>
+
+            {/* Whiteboard or Collaborative Code Pad Mode */}
+            {(viewMode === 'whiteboard' || viewMode === 'code') ? (
+              <div className="flex-1 flex flex-col lg:flex-row gap-4 min-h-[460px]">
+                <div className="flex-1 flex flex-col">
+                  {viewMode === 'whiteboard' ? (
+                    <WhiteboardPanel
+                      socket={socketInstance}
+                      bookingId={bookingId}
+                      initialStrokes={whiteboardStrokes}
+                      onStrokesChange={setWhiteboardStrokes}
+                    />
+                  ) : (
+                    <CodePadPanel
+                      socket={socketInstance}
+                      bookingId={bookingId}
+                      initialCode={codePadState.code}
+                      initialLanguage={codePadState.language}
+                    />
+                  )}
+                </div>
+
+                {/* Side Video Strip so participants stay visible while collaborating */}
+                <div className="flex lg:flex-col gap-3 lg:w-56">
+                  <div className="relative flex-1 lg:flex-none aspect-video rounded-2xl overflow-hidden border border-slate-800 bg-slate-950">
+                    <video
+                      ref={remoteVideoCallback}
+                      autoPlay
+                      muted
+                      playsInline
+                      className="w-full h-full object-cover"
+                    />
+                    {!remoteStream && (
+                      <div className="absolute inset-0 bg-slate-950/90 flex items-center justify-center text-[11px] text-amber-400 font-semibold p-2 text-center">
+                        Waiting for {peerName}…
+                      </div>
+                    )}
+                    <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded bg-slate-950/80 text-[10px] font-bold text-white flex items-center gap-1">
+                      {peerName}
+                      {peerHandRaised && <Hand className="w-3 h-3 text-amber-400" />}
+                    </span>
+                  </div>
+
+                  <div className="relative flex-1 lg:flex-none aspect-video rounded-2xl overflow-hidden border border-slate-800 bg-slate-950">
+                    <video
+                      ref={localVideoCallback}
+                      autoPlay
+                      muted
+                      playsInline
+                      className={`w-full h-full object-cover ${isMirrored ? 'transform -scale-x-100' : ''}`}
+                    />
+                    {(!localStream || !cameraActive) && (
+                      <div className="absolute inset-0 bg-slate-950/90 flex items-center justify-center text-xs text-slate-400 font-bold">
+                        Camera Off
+                      </div>
+                    )}
+                    <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded bg-slate-950/80 text-[10px] font-bold text-white flex items-center gap-1">
+                      You
+                      {handRaised && <Hand className="w-3 h-3 text-amber-400" />}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            ) : (screenShareActive || peerScreenShareActive) && viewMode === 'stage' ? (
+              /* Screen Share Stage View (Both local and remote screen share render real video) */
               <div className="relative flex-1 glass-panel rounded-3xl overflow-hidden border border-emerald-500/30 bg-slate-950 flex items-center justify-center min-h-[420px] shadow-2xl">
                 {screenShareActive && screenStream ? (
                   <video
@@ -1007,15 +1237,13 @@ const VideoCall = () => {
                     className="w-full h-full object-contain rounded-3xl"
                   />
                 ) : (
-                  <div className="w-full h-full flex flex-col items-center justify-center p-8 text-center bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950">
-                    <MonitorCheck className="w-16 h-16 text-emerald-400 mb-4 animate-bounce" />
-                    <h3 className="text-xl font-extrabold text-white">
-                      {screenShareActive ? 'You are sharing your screen' : `${peerName} is sharing their screen`}
-                    </h3>
-                    <p className="text-sm text-slate-400 mt-2 max-w-md">
-                      Presentation feed is broadcasted in real-time to all session participants.
-                    </p>
-                  </div>
+                  <video
+                    ref={remoteVideoCallback}
+                    autoPlay
+                    muted
+                    playsInline
+                    className="w-full h-full object-contain rounded-3xl"
+                  />
                 )}
 
                 {/* Floating Screen Share Badge */}
@@ -1054,11 +1282,12 @@ const VideoCall = () => {
               /* Balanced Grid View: Remote Peer on Left, Local User Camera on Right Profile Side */
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 flex-1">
                 
-                {/* Tile 1: Remote Peer (Left side) - Video ALWAYS rendered */}
+                {/* Tile 1: Remote Peer (Left side) */}
                 <div className="relative glass-panel rounded-3xl overflow-hidden border border-slate-800 bg-slate-950 flex items-center justify-center min-h-[320px]">
                   <video
                     ref={remoteVideoCallback}
                     autoPlay
+                    muted
                     playsInline
                     className="w-full h-full object-cover rounded-3xl"
                   />
@@ -1083,6 +1312,13 @@ const VideoCall = () => {
                     </div>
                   )}
 
+                  {peerHandRaised && (
+                    <div className="absolute top-4 left-4 px-3 py-1 rounded-xl bg-amber-500/20 border border-amber-400/40 text-amber-300 text-xs font-bold flex items-center gap-1.5 z-20 animate-pulse">
+                      <Hand className="w-3.5 h-3.5" />
+                      Hand Raised
+                    </div>
+                  )}
+
                   <div className="absolute bottom-4 left-4 px-3 py-1 rounded-xl bg-slate-900/80 backdrop-blur-md border border-slate-800 text-xs font-bold text-white flex items-center gap-2 z-20">
                     <span>{peerName}</span>
                     <span className="text-[10px] text-amber-400 font-mono">({isMentor ? 'Mentee' : 'Mentor'})</span>
@@ -1090,7 +1326,7 @@ const VideoCall = () => {
                   </div>
                 </div>
 
-                {/* Tile 2: Local Participant Camera (Right profile side) - Video ALWAYS rendered */}
+                {/* Tile 2: Local Participant Camera (Right profile side) */}
                 <div className="relative glass-panel rounded-3xl overflow-hidden border border-slate-800 bg-slate-950 flex items-center justify-center min-h-[320px]">
                   <video
                     ref={localVideoCallback}
@@ -1105,6 +1341,13 @@ const VideoCall = () => {
                         {user?.name?.charAt(0) || 'Y'}
                       </div>
                       <span className="text-xs text-slate-400">{cameraActive ? 'Starting camera…' : 'Camera Off'}</span>
+                    </div>
+                  )}
+
+                  {handRaised && (
+                    <div className="absolute top-4 left-4 px-3 py-1 rounded-xl bg-amber-500/20 border border-amber-400/40 text-amber-300 text-xs font-bold flex items-center gap-1.5 z-20">
+                      <Hand className="w-3.5 h-3.5" />
+                      Your Hand is Raised
                     </div>
                   )}
 
@@ -1132,10 +1375,11 @@ const VideoCall = () => {
               /* Stage View Default: Main Featured Remote + PiP Local */
               <div className="relative flex-1 glass-panel rounded-3xl overflow-hidden border border-slate-800 bg-slate-950 flex items-center justify-center min-h-[420px]">
 
-                {/* Main Featured Remote Stream - Video ALWAYS rendered */}
+                {/* Main Featured Remote Stream (muted here because remoteAudioRef plays unmuted audio cleanly) */}
                 <video
                   ref={remoteVideoCallback}
                   autoPlay
+                  muted
                   playsInline
                   className="absolute inset-0 w-full h-full object-cover"
                 />
@@ -1166,6 +1410,13 @@ const VideoCall = () => {
                   </div>
                 )}
 
+                {peerHandRaised && (
+                  <div className="absolute top-4 right-4 px-3 py-1.5 rounded-xl bg-amber-500/20 border border-amber-400/40 text-amber-300 text-xs font-bold flex items-center gap-1.5 z-20 animate-pulse">
+                    <Hand className="w-4 h-4" />
+                    {peerName} raised hand
+                  </div>
+                )}
+
                 {remoteStream && !peerMediaState.mic && (
                   <div className="absolute top-4 left-4 px-3 py-1.5 rounded-xl bg-rose-500/20 border border-rose-500/30 text-rose-400 text-xs font-bold flex items-center gap-1.5 z-20">
                     <MicOff className="w-3.5 h-3.5" />
@@ -1173,7 +1424,7 @@ const VideoCall = () => {
                   </div>
                 )}
 
-                {/* PiP Local Video Thumbnail (Right Profile Side) - Video ALWAYS rendered */}
+                {/* PiP Local Video Thumbnail (Right Profile Side) */}
                 <div className="absolute bottom-4 right-4 w-40 sm:w-48 aspect-video rounded-2xl overflow-hidden border-2 border-slate-700 shadow-2xl bg-slate-900 z-10">
                   <video
                     ref={localVideoCallback}
@@ -1188,8 +1439,9 @@ const VideoCall = () => {
                     </div>
                   )}
 
-                  <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded bg-slate-950/80 text-[10px] font-bold text-white z-20">
+                  <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded bg-slate-950/80 text-[10px] font-bold text-white z-20 flex items-center gap-1">
                     You
+                    {handRaised && <Hand className="w-3 h-3 text-amber-400" />}
                   </span>
 
                   <button
@@ -1221,7 +1473,7 @@ const VideoCall = () => {
                   ) : (
                     <>
                       <Users className="w-4 h-4 text-indigo-400" />
-                      Room Participants (2)
+                      Participants ({connectionState === 'connected' ? 2 : 1})
                     </>
                   )}
                 </h3>
@@ -1256,20 +1508,55 @@ const VideoCall = () => {
                             <span>{msg.time}</span>
                           </div>
                         )}
-                        <p className="leading-relaxed">{msg.text}</p>
+                        <p className="leading-relaxed break-words">{msg.text}</p>
+                        {msg.attachment && (
+                          <div className="mt-2 pt-2 border-t border-slate-700/60">
+                            {msg.attachment.type?.startsWith('image/') && (
+                              <img
+                                src={msg.attachment.dataUrl}
+                                alt={msg.attachment.name}
+                                className="max-h-36 rounded-xl mb-2 border border-slate-700"
+                              />
+                            )}
+                            <a
+                              href={msg.attachment.dataUrl}
+                              download={msg.attachment.name}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900/80 hover:bg-slate-900 text-brand-300 font-semibold text-[11px] border border-slate-700"
+                            >
+                              <FileText className="w-3.5 h-3.5" />
+                              <span className="truncate max-w-[140px]">{msg.attachment.name}</span>
+                              <Download className="w-3 h-3" />
+                            </a>
+                          </div>
+                        )}
                       </div>
                     ))}
                     <div ref={chatBottomRef} />
                   </div>
 
-                  {/* Message Input */}
-                  <form onSubmit={handleSendMessage} className="mt-3 flex gap-2">
+                  {/* Message Input + File Share */}
+                  <form onSubmit={handleSendMessage} className="mt-3 flex gap-1.5 items-center">
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      onChange={handleFileShare}
+                      className="hidden"
+                      accept="image/*,.pdf,.txt,.js,.py,.cpp,.java,.md,.doc,.docx"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-slate-400 hover:text-white hover:border-slate-700"
+                      title="Share study material or screenshot (max 1.5 MB)"
+                    >
+                      <Paperclip className="w-4 h-4" />
+                    </button>
                     <input
                       type="text"
                       value={newMessage}
                       onChange={(e) => setNewMessage(e.target.value)}
-                      placeholder="Type a message or share a link..."
-                      className="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-200 focus:outline-none focus:border-brand-500"
+                      placeholder="Type message or link..."
+                      className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-200 focus:outline-none focus:border-brand-500"
                     />
                     <button
                       type="submit"
@@ -1291,7 +1578,10 @@ const VideoCall = () => {
                         {user?.name?.charAt(0) || 'Y'}
                       </div>
                       <div>
-                        <h4 className="text-xs font-bold text-white">{user?.name} (You)</h4>
+                        <h4 className="text-xs font-bold text-white flex items-center gap-1.5">
+                          {user?.name} (You)
+                          {handRaised && <Hand className="w-3.5 h-3.5 text-amber-400" />}
+                        </h4>
                         <p className="text-[10px] text-slate-400 capitalize">{user?.role} Host</p>
                       </div>
                     </div>
@@ -1308,8 +1598,13 @@ const VideoCall = () => {
                         {peerName.charAt(0)}
                       </div>
                       <div>
-                        <h4 className="text-xs font-bold text-white">{peerName}</h4>
-                        <p className="text-[10px] text-slate-400 capitalize">{isMentor ? 'Student Mentee' : 'Senior Mentor'}</p>
+                        <h4 className="text-xs font-bold text-white flex items-center gap-1.5">
+                          {peerName}
+                          {peerHandRaised && <Hand className="w-3.5 h-3.5 text-amber-400" />}
+                        </h4>
+                        <p className="text-[10px] text-slate-400 capitalize">
+                          {isMentor ? 'Student Mentee' : 'Senior Mentor'} • {connectionState === 'connected' ? 'Online' : 'Joining…'}
+                        </p>
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5 text-slate-400">
@@ -1332,11 +1627,11 @@ const VideoCall = () => {
           {/* Left info badge */}
           <div className="hidden sm:flex items-center gap-2 text-xs text-slate-400 font-medium">
             <Sparkles className="w-4 h-4 text-brand-400" />
-            <span>CampusConnect Peer Session</span>
+            <span>CampusConnect Live Classroom</span>
           </div>
 
           {/* Center Call Control Buttons */}
-          <div className="flex items-center gap-3 mx-auto sm:mx-0">
+          <div className="relative flex items-center gap-2.5 sm:gap-3 mx-auto sm:mx-0 flex-wrap justify-center">
             
             {/* Mic Toggle */}
             <button
@@ -1377,10 +1672,51 @@ const VideoCall = () => {
               <MonitorUp className="w-5 h-5" />
             </button>
 
+            {/* Raise Hand Toggle */}
+            <button
+              onClick={toggleHandRaise}
+              className={`p-3.5 rounded-2xl border transition-all duration-200 ${
+                handRaised
+                  ? 'bg-amber-500 border-amber-400 text-slate-950 shadow-lg shadow-amber-500/20'
+                  : 'bg-slate-800 border-slate-700 hover:bg-slate-700 text-white shadow-md'
+              }`}
+              title={handRaised ? 'Lower Hand' : 'Raise Hand'}
+            >
+              <Hand className="w-5 h-5" />
+            </button>
+
+            {/* Quick Reaction Picker */}
+            <div className="relative">
+              <button
+                onClick={() => setShowReactionPicker(prev => !prev)}
+                className={`p-3.5 rounded-2xl border transition-all duration-200 ${
+                  showReactionPicker
+                    ? 'bg-indigo-500 border-indigo-400 text-white'
+                    : 'bg-slate-800 border-slate-700 hover:bg-slate-700 text-white shadow-md'
+                }`}
+                title="Send Quick Reaction"
+              >
+                <Smile className="w-5 h-5" />
+              </button>
+              {showReactionPicker && (
+                <div className="absolute bottom-14 left-1/2 -translate-x-1/2 flex items-center gap-1.5 p-2 rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl z-30">
+                  {QUICK_REACTIONS.map(emoji => (
+                    <button
+                      key={emoji}
+                      onClick={() => handleSendReaction(emoji)}
+                      className="w-9 h-9 rounded-xl hover:bg-slate-800 flex items-center justify-center text-lg transition-transform hover:scale-125"
+                    >
+                      {emoji}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
             {/* End Call Button */}
             <button
               onClick={handleEndCall}
-              className="p-3.5 rounded-2xl bg-rose-600 hover:bg-rose-700 border border-rose-500 text-white shadow-lg shadow-rose-600/30 transition-all duration-200 ml-2"
+              className="p-3.5 rounded-2xl bg-rose-600 hover:bg-rose-700 border border-rose-500 text-white shadow-lg shadow-rose-600/30 transition-all duration-200 ml-1"
               title="End Call"
             >
               <PhoneOff className="w-5 h-5" />

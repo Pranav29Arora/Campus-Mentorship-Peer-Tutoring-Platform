@@ -1,15 +1,15 @@
-import React, { useContext, useState } from 'react';
+import React, { useContext, useEffect, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import Navbar from '../components/common/Navbar';
 import Footer from '../components/common/Footer';
 import Button from '../components/common/Button';
 import ErrorMessage from '../components/common/ErrorMessage';
-import { BookOpen, User, Award, CheckCircle, Sparkles, UserPlus } from 'lucide-react';
+import { User, Award, UserPlus } from 'lucide-react';
 import { DEPARTMENTS, SUBJECTS } from '../components/mentors/MentorFilters';
 
 const Register = () => {
-  const { register } = useContext(AuthContext);
+  const { register, clearError } = useContext(AuthContext);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [rollNumber, setRollNumber] = useState('');
@@ -24,6 +24,10 @@ const Register = () => {
   const [validationError, setValidationError] = useState('');
   
   const navigate = useNavigate();
+
+  useEffect(() => {
+    clearError();
+  }, []);
 
   const handleSubjectToggle = (sub) => {
     setSelectedSubjects(prev => 

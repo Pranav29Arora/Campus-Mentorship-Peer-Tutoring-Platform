@@ -10,6 +10,7 @@ import EmptyState from '../components/common/EmptyState';
 import ErrorMessage from '../components/common/ErrorMessage';
 import { AppContext } from '../context/AppContext';
 import { AuthContext } from '../context/AuthContext';
+import { getAppSocket } from '../services/socket';
 import { GraduationCap, AlertTriangle, Sparkles } from 'lucide-react';
 import Button from '../components/common/Button';
 
@@ -42,9 +43,21 @@ const Mentors = () => {
     });
   }, [searchParams]);
 
-  // Load mentors list when filters change
+  // Load mentors list when filters change & keep synced with live slot/booking updates
   useEffect(() => {
     fetchMentors(filters);
+
+    const socket = getAppSocket();
+    const handleLiveSync = () => {
+      fetchMentors(filters, { silent: true });
+    };
+    socket.on('availability_updated', handleLiveSync);
+    socket.on('booking_updated', handleLiveSync);
+
+    return () => {
+      socket.off('availability_updated', handleLiveSync);
+      socket.off('booking_updated', handleLiveSync);
+    };
   }, [filters]);
 
   const handleFilterChange = (key, value) => {
@@ -77,7 +90,7 @@ const Mentors = () => {
       <Navbar />
 
       <div className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10">
-        
+
         {/* Banner Title */}
         <div className="text-left space-y-2 mb-8">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-50 border border-brand-200 text-brand-700 text-xs font-bold">
@@ -100,7 +113,7 @@ const Mentors = () => {
         )}
 
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
-          
+
           {/* Left Column: Filter panel */}
           <div className="lg:col-span-1">
             <MentorFilters

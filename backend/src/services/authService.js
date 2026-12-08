@@ -1,6 +1,31 @@
 const supabase = require('../config/supabase');
+const dbStore = require('./dbStore');
 const jwtUtil = require('../utils/jwt');
 const pwdUtil = require('../utils/password');
+const { invalidateMentorsCache } = require('./mentorService');
+
+const DEMO_PASSWORDS = {
+  'student@campusconnect.com': 'student123',
+  'mentor@campusconnect.com': 'mentor123',
+  'admin@campusconnect.com': 'admin123'
+};
+
+const isSupabaseNetworkError = (error) => {
+  const msg = String(error?.message || error || '').toLowerCase();
+  return (
+    msg.includes('fetch failed') ||
+    msg.includes('enotfound') ||
+    msg.includes('econnrefused') ||
+    msg.includes('etimedout') ||
+    msg.includes('network')
+  );
+};
+
+const createAuthError = (message, statusCode = 400) => {
+  const err = new Error(message);
+  err.statusCode = statusCode;
+  return err;
+};
 
 const mapUserToResponse = (user, mentorId = null) => ({
   id: user.id,
@@ -14,40 +39,127 @@ const mapUserToResponse = (user, mentorId = null) => ({
   mentorId
 });
 
+const verifyUserPassword = async (cleanEmail, password, passwordHash) => {
+  if (DEMO_PASSWORDS[cleanEmail] && DEMO_PASSWORDS[cleanEmail] === password) {
+    return true;
+  }
+  if (!passwordHash) return false;
+  return pwdUtil.comparePassword(password, passwordHash);
+};
+
+const loginWithStore = async (cleanEmail, password) => {
+  const user = dbStore.users.find(u => (u.email || '').trim().toLowerCase() === cleanEmail);
+  if (!user) {
+    throw createAuthError('Invalid email address or password.', 401);
+  }
+  if (user.status === 'disabled') {
+    throw createAuthError('Your account has been suspended by the administrator.', 403);
+  }
+
+  const isMatch = await verifyUserPassword(cleanEmail, password, user.passwordHash);
+  if (!isMatch) {
+    throw createAuthError('Invalid email address or password.', 401);
+  }
+
+  let mentorId = null;
+  if (user.role === 'mentor') {
+    const mentorData = dbStore.mentors.find(m => m.userId === user.id);
+    if (mentorData) mentorId = mentorData.id;
+  }
+
+  const token = jwtUtil.generateToken({ id: user.id, email: user.email, role: user.role });
+  return {
+    token,
+    user: mapUserToResponse(user, mentorId)
+  };
+};
+
+const registerWithStore = async (userData, cleanEmail, cleanRoll, passwordHash) => {
+  const emailExists = dbStore.users.some(u => (u.email || '').trim().toLowerCase() === cleanEmail);
+  if (emailExists) {
+    throw createAuthError('An account with this email address already exists.', 409);
+  }
+
+  const rollExists = dbStore.users.some(u => (u.rollNumber || '').trim().toUpperCase() === cleanRoll);
+  if (rollExists) {
+    throw createAuthError('An account with this University Roll Number already exists.', 409);
+  }
+
+  const suffix = Math.random().toString(36).slice(2, 7);
+  const newUserId = `user_${Date.now()}_${suffix}`;
+  const cleanName = userData.name.trim();
+  const newUser = {
+    id: newUserId,
+    name: cleanName,
+    email: cleanEmail,
+    rollNumber: cleanRoll,
+    passwordHash,
+    role: userData.role,
+    department: userData.department || 'General',
+    year: parseInt(userData.year, 10) || 1,
+    avatar: userData.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(cleanName)}`,
+    status: 'active',
+    createdAt: new Date().toISOString()
+  };
+
+  dbStore.users.push(newUser);
+
+  let mentorId = null;
+  if (userData.role === 'mentor') {
+    mentorId = `mentor_${Date.now()}_${suffix}`;
+    dbStore.mentors.push({
+      id: mentorId,
+      userId: newUserId,
+      name: cleanName,
+      email: cleanEmail,
+      rollNumber: cleanRoll,
+      department: newUser.department,
+      year: newUser.year,
+      avatar: newUser.avatar,
+      bio: userData.bio || 'Experienced student ready to help peers.',
+      subjects: userData.subjects || [],
+      expertise: userData.expertise || [],
+      rating: 5.0,
+      totalSessions: 0
+    });
+  }
+
+  const token = jwtUtil.generateToken({ id: newUserId, email: cleanEmail, role: userData.role });
+  return {
+    token,
+    user: mapUserToResponse(newUser, mentorId)
+  };
+};
+
 const login = async ({ email, password }) => {
+  const cleanEmail = (email || '').trim().toLowerCase();
+
   // Query user from Supabase PostgreSQL
   const { data: users, error } = await supabase
     .from('users')
     .select('*')
-    .ilike('email', email.trim());
+    .ilike('email', cleanEmail);
 
   if (error) {
-    throw new Error(`Database error: ${error.message}`);
+    if (isSupabaseNetworkError(error)) {
+      console.warn('[AuthService] Supabase unreachable, falling back to in-memory store for login.');
+      return loginWithStore(cleanEmail, password);
+    }
+    throw createAuthError(`Database error: ${error.message}`, 500);
   }
 
   const user = users && users[0];
   if (!user) {
-    throw new Error('Invalid email address or password.');
+    throw createAuthError('Invalid email address or password.', 401);
   }
 
   if (user.status === 'disabled') {
-    throw new Error('Your account has been suspended by the administrator.');
+    throw createAuthError('Your account has been suspended by the administrator.', 403);
   }
 
-  // Verify password using bcrypt or demo fallback
-  let isMatch = false;
-  if (
-    (email.toLowerCase() === 'student@campusconnect.com' && password === 'student123') ||
-    (email.toLowerCase() === 'mentor@campusconnect.com' && password === 'mentor123') ||
-    (email.toLowerCase() === 'admin@campusconnect.com' && password === 'admin123')
-  ) {
-    isMatch = true;
-  } else {
-    isMatch = await pwdUtil.comparePassword(password, user.password_hash);
-  }
-
+  const isMatch = await verifyUserPassword(cleanEmail, password, user.password_hash);
   if (!isMatch) {
-    throw new Error('Invalid email address or password.');
+    throw createAuthError('Invalid email address or password.', 401);
   }
 
   // Update last sign in time in Supabase auth.users
@@ -81,47 +193,61 @@ const login = async ({ email, password }) => {
 
 const register = async (userData) => {
   if (!userData.rollNumber || !userData.rollNumber.trim()) {
-    throw new Error('University Roll Number is mandatory to register.');
+    throw createAuthError('University Roll Number is mandatory to register.', 400);
   }
 
   const cleanEmail = userData.email.trim().toLowerCase();
   const cleanRoll = userData.rollNumber.trim().toUpperCase();
+  const cleanName = userData.name.trim();
+  const passwordHash = await pwdUtil.hashPassword(userData.password);
 
   // Check existing email
-  const { data: existingEmail } = await supabase
+  const { data: existingEmail, error: emailCheckErr } = await supabase
     .from('users')
     .select('id')
     .ilike('email', cleanEmail)
     .maybeSingle();
 
+  if (emailCheckErr) {
+    if (isSupabaseNetworkError(emailCheckErr)) {
+      console.warn('[AuthService] Supabase unreachable, falling back to in-memory store for registration.');
+      return registerWithStore(userData, cleanEmail, cleanRoll, passwordHash);
+    }
+    throw createAuthError(`Database error: ${emailCheckErr.message}`, 500);
+  }
+
   if (existingEmail) {
-    throw new Error('An account with this email address already exists.');
+    throw createAuthError('An account with this email address already exists.', 409);
   }
 
   // Check existing roll number
-  const { data: existingRoll } = await supabase
+  const { data: existingRoll, error: rollCheckErr } = await supabase
     .from('users')
     .select('id')
     .ilike('roll_number', cleanRoll)
     .maybeSingle();
 
-  if (existingRoll) {
-    throw new Error('An account with this University Roll Number already exists.');
+  if (rollCheckErr) {
+    throw createAuthError(`Database error: ${rollCheckErr.message}`, 500);
   }
 
-  const passwordHash = await pwdUtil.hashPassword(userData.password);
-  const newUserId = `user_${Date.now()}`;
+  if (existingRoll) {
+    throw createAuthError('An account with this University Roll Number already exists.', 409);
+  }
+
+  const suffix = Math.random().toString(36).slice(2, 7);
+  const newUserId = `user_${Date.now()}_${suffix}`;
 
   const newUserRow = {
     id: newUserId,
-    name: userData.name,
+    name: cleanName,
     email: cleanEmail,
     roll_number: cleanRoll,
     password_hash: passwordHash,
     role: userData.role,
     department: userData.department || 'General',
-    year: parseInt(userData.year) || 1,
-    avatar: userData.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(userData.name)}`,
+    year: parseInt(userData.year, 10) || 1,
+    avatar: userData.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(cleanName)}`,
     status: 'active'
   };
 
@@ -130,13 +256,16 @@ const register = async (userData) => {
     .insert([newUserRow]);
 
   if (insertError) {
-    throw new Error(`Failed to create account: ${insertError.message}`);
+    if (isSupabaseNetworkError(insertError)) {
+      return registerWithStore(userData, cleanEmail, cleanRoll, passwordHash);
+    }
+    throw createAuthError(`Failed to create account: ${insertError.message}`, 400);
   }
 
   let mentorId = null;
-  // If registered as mentor, insert mentor profile
+  // If registered as mentor, insert mentor profile (roll back user on failure)
   if (userData.role === 'mentor') {
-    mentorId = `mentor_${Date.now()}`;
+    mentorId = `mentor_${Date.now()}_${suffix}`;
     const newMentorRow = {
       id: mentorId,
       user_id: newUserId,
@@ -152,8 +281,11 @@ const register = async (userData) => {
       .insert([newMentorRow]);
 
     if (mentorInsertErr) {
-      console.error('Error creating mentor profile:', mentorInsertErr);
+      await supabase.from('users').delete().eq('id', newUserId);
+      throw createAuthError(`Failed to create mentor profile: ${mentorInsertErr.message}`, 400);
     }
+
+    invalidateMentorsCache();
   }
 
   const token = jwtUtil.generateToken({ id: newUserId, email: cleanEmail, role: userData.role });
@@ -164,7 +296,53 @@ const register = async (userData) => {
   };
 };
 
+const updateProfile = async (userId, updateData) => {
+  const payload = {};
+  if (updateData.name !== undefined && String(updateData.name).trim()) {
+    payload.name = String(updateData.name).trim();
+  }
+  if (updateData.department !== undefined) payload.department = updateData.department;
+  if (updateData.year !== undefined) payload.year = parseInt(updateData.year, 10) || 1;
+  payload.updated_at = new Date().toISOString();
+
+  const { data: updatedUser, error } = await supabase
+    .from('users')
+    .update(payload)
+    .eq('id', userId)
+    .select('*')
+    .maybeSingle();
+
+  if (error) {
+    if (isSupabaseNetworkError(error)) {
+      const idx = dbStore.users.findIndex(u => u.id === userId);
+      if (idx === -1) throw createAuthError('User not found.', 404);
+      dbStore.users[idx] = { ...dbStore.users[idx], ...payload };
+      const mentor = dbStore.mentors.find(m => m.userId === userId);
+      return mapUserToResponse(dbStore.users[idx], mentor?.id || null);
+    }
+    throw createAuthError(`Failed to update profile: ${error.message}`, 400);
+  }
+
+  if (!updatedUser) {
+    throw createAuthError('User not found.', 404);
+  }
+
+  let mentorId = null;
+  if (updatedUser.role === 'mentor') {
+    const { data: mentor } = await supabase
+      .from('mentors')
+      .select('id')
+      .eq('user_id', userId)
+      .maybeSingle();
+    mentorId = mentor?.id || null;
+    invalidateMentorsCache();
+  }
+
+  return mapUserToResponse(updatedUser, mentorId);
+};
+
 module.exports = {
   login,
-  register
+  register,
+  updateProfile
 };

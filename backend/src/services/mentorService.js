@@ -1,6 +1,6 @@
 const supabase = require('../config/supabase');
 
-const formatMentor = (m) => {
+const formatMentor = (m, openSlots = []) => {
   const u = m.users || {};
   return {
     id: m.id,
@@ -16,58 +16,94 @@ const formatMentor = (m) => {
     expertise: m.expertise || [],
     rating: parseFloat(m.rating || 5.0),
     totalSessions: m.total_sessions || 0,
+    openSlotsCount: openSlots.length,
+    availableSlots: openSlots,
     createdAt: m.created_at
   };
 };
 
 let mentorsCache = null;
+let slotsCache = null;
 let mentorsCacheTime = 0;
 const MENTORS_CACHE_TTL = 15000; // 15 seconds
+
+const invalidateMentorsCache = () => {
+  mentorsCache = null;
+  slotsCache = null;
+  mentorsCacheTime = 0;
+};
 
 const getMentors = async (filters = {}) => {
   const now = Date.now();
   let mentorsData;
+  let openSlotsByMentor;
 
   // Use cached data if available and fresh, avoiding repetitive Supabase network round-trips
-  if (mentorsCache && now - mentorsCacheTime < MENTORS_CACHE_TTL) {
+  if (mentorsCache && slotsCache && now - mentorsCacheTime < MENTORS_CACHE_TTL) {
     mentorsData = mentorsCache;
+    openSlotsByMentor = slotsCache;
   } else {
-    // Query mentors joined with users
-    const query = supabase
-      .from('mentors')
-      .select(`
-        id,
-        user_id,
-        bio,
-        subjects,
-        expertise,
-        rating,
-        total_sessions,
-        created_at,
-        users:user_id (
+    // Query mentors joined with users AND open availability slots in parallel
+    const [mentorsResult, slotsResult] = await Promise.all([
+      supabase
+        .from('mentors')
+        .select(`
           id,
-          name,
-          email,
-          roll_number,
-          department,
-          year,
-          avatar,
-          status
-        )
-      `);
+          user_id,
+          bio,
+          subjects,
+          expertise,
+          rating,
+          total_sessions,
+          created_at,
+          users:user_id (
+            id,
+            name,
+            email,
+            roll_number,
+            department,
+            year,
+            avatar,
+            status
+          )
+        `),
+      supabase
+        .from('availability')
+        .select('id, mentor_id, date, start_time, end_time, status, subject')
+        .eq('status', 'available')
+        .order('date', { ascending: true })
+        .order('start_time', { ascending: true })
+    ]);
 
-    const { data, error } = await query;
-    if (error) {
-      throw new Error(`Failed to fetch mentors: ${error.message}`);
+    if (mentorsResult.error) {
+      throw new Error(`Failed to fetch mentors: ${mentorsResult.error.message}`);
     }
-    mentorsData = data || [];
+
+    mentorsData = mentorsResult.data || [];
+    openSlotsByMentor = {};
+    (slotsResult.data || []).forEach(s => {
+      if (!openSlotsByMentor[s.mentor_id]) {
+        openSlotsByMentor[s.mentor_id] = [];
+      }
+      openSlotsByMentor[s.mentor_id].push({
+        id: s.id,
+        mentorId: s.mentor_id,
+        date: s.date,
+        startTime: s.start_time,
+        endTime: s.end_time,
+        status: s.status,
+        subject: s.subject
+      });
+    });
+
     mentorsCache = mentorsData;
+    slotsCache = openSlotsByMentor;
     mentorsCacheTime = now;
   }
 
   let list = mentorsData
     .filter(m => m.users && m.users.status !== 'disabled')
-    .map(formatMentor);
+    .map(m => formatMentor(m, openSlotsByMentor[m.id] || []));
 
   // Search filter (matches name, bio, or subjects)
   if (filters.search) {
@@ -140,10 +176,19 @@ const getMentorById = async (id) => {
 
   const mentor = formatMentor(mentorData);
 
-  // Fetch reviews linked to this mentor
+  // Fetch reviews linked to this mentor (with student name)
   const { data: reviewsData } = await supabase
     .from('reviews')
-    .select('*')
+    .select(`
+      id,
+      booking_id,
+      student_id,
+      mentor_id,
+      rating,
+      comment,
+      created_at,
+      student:student_id (name)
+    `)
     .eq('mentor_id', id)
     .order('created_at', { ascending: false });
 
@@ -158,6 +203,7 @@ const getMentorById = async (id) => {
     id: r.id,
     bookingId: r.booking_id,
     studentId: r.student_id,
+    studentName: r.student?.name || 'Junior Student',
     mentorId: r.mentor_id,
     rating: r.rating,
     comment: r.comment,
@@ -175,32 +221,65 @@ const getMentorById = async (id) => {
     createdAt: s.created_at
   }));
 
+  const openSlots = formattedSlots.filter(s => s.status === 'available');
+
   return {
     ...mentor,
+    openSlotsCount: openSlots.length,
+    availableSlots: openSlots,
     reviews: formattedReviews,
     availability: formattedSlots
   };
 };
 
-const updateMentorProfile = async (mentorId, updateData) => {
-  const payload = {};
-  if (updateData.bio !== undefined) payload.bio = updateData.bio;
-  if (updateData.subjects !== undefined) payload.subjects = updateData.subjects;
-  if (updateData.expertise !== undefined) payload.expertise = updateData.expertise;
-  payload.updated_at = new Date().toISOString();
-
-  const { data, error } = await supabase
+const updateMentorProfile = async (mentorId, updateData, requester = null) => {
+  const { data: existingMentor, error: findErr } = await supabase
     .from('mentors')
-    .update(payload)
+    .select('id, user_id')
     .eq('id', mentorId)
-    .select()
-    .single();
+    .maybeSingle();
+
+  if (findErr || !existingMentor) {
+    const err = new Error('Mentor profile not found.');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  if (requester && requester.role !== 'admin' && existingMentor.user_id !== requester.id) {
+    const err = new Error('Unauthorized. You can only update your own mentor profile.');
+    err.statusCode = 403;
+    throw err;
+  }
+
+  const mentorPayload = {};
+  if (updateData.bio !== undefined) mentorPayload.bio = updateData.bio;
+  if (updateData.subjects !== undefined) mentorPayload.subjects = updateData.subjects;
+  if (updateData.expertise !== undefined) mentorPayload.expertise = updateData.expertise;
+  mentorPayload.updated_at = new Date().toISOString();
+
+  const { error } = await supabase
+    .from('mentors')
+    .update(mentorPayload)
+    .eq('id', mentorId);
 
   if (error) {
     throw new Error(`Failed to update mentor profile: ${error.message}`);
   }
 
-  mentorsCache = null; // Invalidate cache immediately
+  // Also sync user-level fields (name, department, year) if provided
+  const userPayload = {};
+  if (updateData.name !== undefined && String(updateData.name).trim()) {
+    userPayload.name = String(updateData.name).trim();
+  }
+  if (updateData.department !== undefined) userPayload.department = updateData.department;
+  if (updateData.year !== undefined) userPayload.year = parseInt(updateData.year, 10) || 1;
+
+  if (Object.keys(userPayload).length > 0) {
+    userPayload.updated_at = new Date().toISOString();
+    await supabase.from('users').update(userPayload).eq('id', existingMentor.user_id);
+  }
+
+  invalidateMentorsCache();
 
   return getMentorById(mentorId);
 };
@@ -208,5 +287,6 @@ const updateMentorProfile = async (mentorId, updateData) => {
 module.exports = {
   getMentors,
   getMentorById,
-  updateMentorProfile
+  updateMentorProfile,
+  invalidateMentorsCache
 };

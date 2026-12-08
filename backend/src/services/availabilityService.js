@@ -1,5 +1,6 @@
 const supabase = require('../config/supabase');
 const { emitAvailabilityUpdate, emitBookingUpdate } = require('../utils/socketEmitter');
+const { invalidateMentorsCache } = require('./mentorService');
 
 const formatSlot = (s) => ({
   id: s.id,
@@ -54,8 +55,9 @@ const createSlot = async (mentorId, slotData) => {
     throw new Error('An availability slot already exists for this date and start time.');
   }
 
+  const suffix = Math.random().toString(36).slice(2, 6);
   const newSlot = {
-    id: `slot_${Date.now()}`,
+    id: `slot_${Date.now()}_${suffix}`,
     mentor_id: mentorId,
     date,
     start_time: startTime,
@@ -72,6 +74,7 @@ const createSlot = async (mentorId, slotData) => {
     throw new Error(`Failed to create availability slot: ${error.message}`);
   }
 
+  invalidateMentorsCache();
   const formatted = formatSlot(newSlot);
   emitAvailabilityUpdate('slot_created', { mentorId, slot: formatted });
   return formatted;
@@ -126,6 +129,7 @@ const deleteSlot = async (mentorId, slotId) => {
     throw new Error(`Failed to delete slot: ${deleteErr.message}`);
   }
 
+  invalidateMentorsCache();
   emitAvailabilityUpdate('slot_deleted', { mentorId: targetMentorId, slotId });
 
   return { success: true, message: 'Slot deleted successfully.' };

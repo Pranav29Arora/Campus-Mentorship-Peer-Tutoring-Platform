@@ -1,10 +1,12 @@
-import React, { useContext, useState } from 'react';
+import React, { useContext, useEffect, useState } from 'react';
 import Navbar from '../components/common/Navbar';
 import Footer from '../components/common/Footer';
 import Button from '../components/common/Button';
 import ErrorMessage from '../components/common/ErrorMessage';
 import { AuthContext } from '../context/AuthContext';
-import { User, CheckCircle2, Award, BookOpen, Sparkles } from 'lucide-react';
+import { authService } from '../services/authService';
+import { mentorService } from '../services/mentorService';
+import { CheckCircle2, Award, Sparkles } from 'lucide-react';
 import { DEPARTMENTS, SUBJECTS } from '../components/mentors/MentorFilters';
 
 const Profile = () => {
@@ -15,18 +17,26 @@ const Profile = () => {
   const [year, setYear] = useState(user?.year?.toString() || '1');
   const [bio, setBio] = useState('');
   const [selectedSubjects, setSelectedSubjects] = useState([]);
+  const [saving, setSaving] = useState(false);
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState('');
 
-  useState(() => {
-    // If user is mentor, load bio and subjects from storage profile
-    if (user && user.role === 'mentor' && user.mentorId) {
-      const mentors = JSON.parse(localStorage.getItem('cc_mentors') || '[]');
-      const mProfile = mentors.find(m => m.id === user.mentorId);
-      if (mProfile) {
-        setBio(mProfile.bio || '');
-        setSelectedSubjects(mProfile.subjects || []);
-      }
+  useEffect(() => {
+    if (!user) return;
+    setName(user.name || '');
+    setEmail(user.email || '');
+    setDepartment(user.department || 'Computer Science');
+    setYear(user.year?.toString() || '1');
+
+    if (user.role === 'mentor' && user.mentorId) {
+      mentorService.getMentorById(user.mentorId)
+        .then(mProfile => {
+          if (mProfile) {
+            setBio(mProfile.bio || '');
+            setSelectedSubjects(mProfile.subjects || []);
+          }
+        })
+        .catch(err => console.warn('Could not load mentor profile details:', err.message));
     }
   }, [user]);
 
@@ -36,45 +46,49 @@ const Profile = () => {
     );
   };
 
-  const handleSave = (e) => {
+  const handleSave = async (e) => {
     e.preventDefault();
     setSuccess(false);
     setError('');
 
-    if (!name) {
+    const cleanName = name.trim();
+    if (!cleanName) {
       setError('Name field cannot be left blank.');
       return;
     }
 
+    setSaving(true);
     try {
-      // 1. Update Core User profile
-      updateUserProfile({
-        name,
-        department,
-        year: parseInt(year)
-      });
+      const parsedYear = parseInt(year, 10) || 1;
 
-      // 2. If mentor, sync mentor profile in localStorage
-      if (user.role === 'mentor' && user.mentorId) {
-        const mentors = JSON.parse(localStorage.getItem('cc_mentors') || '[]');
-        const idx = mentors.findIndex(m => m.id === user.mentorId);
-        if (idx !== -1) {
-          mentors[idx] = {
-            ...mentors[idx],
-            name,
-            department,
-            year: parseInt(year),
-            bio,
-            subjects: selectedSubjects
-          };
-          localStorage.setItem('cc_mentors', JSON.stringify(mentors));
-        }
+      if (user?.role === 'mentor' && user?.mentorId) {
+        const updatedMentor = await mentorService.updateMentorProfile(user.mentorId, {
+          name: cleanName,
+          department,
+          year: parsedYear,
+          bio,
+          subjects: selectedSubjects
+        });
+        updateUserProfile({
+          name: updatedMentor.name || cleanName,
+          department: updatedMentor.department || department,
+          year: updatedMentor.year || parsedYear
+        });
+      } else {
+        const updatedUser = await authService.updateProfile({
+          name: cleanName,
+          department,
+          year: parsedYear
+        });
+        updateUserProfile(updatedUser);
       }
 
       setSuccess(true);
-      setTimeout(() => setSuccess(false), 2000);
+      setTimeout(() => setSuccess(false), 2500);
     } catch (err) {
-      setError('Failed to update profile details.');
+      setError(err.message || 'Failed to update profile details.');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -230,6 +244,7 @@ const Profile = () => {
             <Button
               type="submit"
               variant="primary"
+              loading={saving}
               className="w-full py-3 font-bold shadow-md shadow-brand-500/25"
             >
               Save Profile Changes

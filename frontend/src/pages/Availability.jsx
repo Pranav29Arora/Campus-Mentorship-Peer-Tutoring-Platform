@@ -6,14 +6,16 @@ import ErrorMessage from '../components/common/ErrorMessage';
 import Button from '../components/common/Button';
 import { AuthContext } from '../context/AuthContext';
 import { AppContext } from '../context/AppContext';
+import { getAppSocket } from '../services/socket';
 import { SUBJECTS } from '../components/mentors/MentorFilters';
 import { Calendar, Clock, Trash2, CheckCircle2, Lock, PlusCircle, Sparkles } from 'lucide-react';
 
 const Availability = () => {
   const { user } = useContext(AuthContext);
   const { availability, fetchAvailability, addAvailabilitySlot, deleteAvailabilitySlot, loading, error, clearError } = useContext(AppContext);
-  
-  const [date, setDate] = useState('');
+
+  const todayStr = new Date().toISOString().split('T')[0];
+  const [date, setDate] = useState(todayStr);
   const [startTime, setStartTime] = useState('10:00 AM');
   const [endTime, setEndTime] = useState('11:00 AM');
   const [subject, setSubject] = useState(SUBJECTS[0]);
@@ -22,7 +24,20 @@ const Availability = () => {
 
   useEffect(() => {
     if (user && (user.mentorId || user.id)) {
-      fetchAvailability(user.mentorId || user.id);
+      const targetId = user.mentorId || user.id;
+      fetchAvailability(targetId);
+
+      const socket = getAppSocket();
+      const handleLiveSync = () => {
+        fetchAvailability(targetId);
+      };
+      socket.on('availability_updated', handleLiveSync);
+      socket.on('booking_updated', handleLiveSync);
+
+      return () => {
+        socket.off('availability_updated', handleLiveSync);
+        socket.off('booking_updated', handleLiveSync);
+      };
     }
   }, [user]);
 
@@ -52,8 +67,8 @@ const Availability = () => {
   };
 
   const handleDeleteSlot = async (slotId, isBooked) => {
-    const confirmMsg = isBooked 
-      ? 'This slot is currently BOOKED by a student. Deleting it will also remove the session. Are you sure you want to delete it?' 
+    const confirmMsg = isBooked
+      ? 'This slot is currently BOOKED by a student. Deleting it will also remove the session. Are you sure you want to delete it?'
       : 'Are you sure you want to delete this availability slot?';
     if (!window.confirm(confirmMsg)) return;
 
@@ -65,8 +80,9 @@ const Availability = () => {
   };
 
   const times = [
-    '09:00 AM', '10:00 AM', '11:00 AM', '12:00 PM', '01:00 PM', 
-    '02:00 PM', '03:00 PM', '04:00 PM', '05:00 PM', '06:00 PM'
+    '09:00 AM', '10:00 AM', '11:00 AM', '12:00 PM', '01:00 PM',
+    '02:00 PM', '03:00 PM', '04:00 PM', '05:00 PM', '06:00 PM',
+    '07:00 PM', '08:00 PM', '09:00 PM'
   ];
 
   return (
@@ -74,7 +90,7 @@ const Availability = () => {
       <Navbar />
 
       <div className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10 text-left">
-        
+
         {/* Header */}
         <div className="mb-8">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-50 border border-brand-200 text-brand-700 text-xs font-bold mb-2">
@@ -90,7 +106,7 @@ const Availability = () => {
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          
+
           {/* Form to Add Slots */}
           <div className="lg:col-span-1">
             <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm space-y-5">
@@ -107,6 +123,7 @@ const Availability = () => {
                   <input
                     type="date"
                     required
+                    min={todayStr}
                     value={date}
                     onChange={(e) => setDate(e.target.value)}
                     className="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 text-sm text-slate-800"
@@ -163,7 +180,7 @@ const Availability = () => {
           {/* List of Current Slots */}
           <div className="lg:col-span-2 space-y-4">
             <h3 className="text-base font-bold text-slate-900 font-sans">Active Calendar Slots</h3>
-            
+
             {loading ? (
               <Loader message="Fetching calendar slots..." />
             ) : availability.length === 0 ? (
@@ -175,13 +192,12 @@ const Availability = () => {
                 {availability.map(slot => {
                   const isBooked = slot.status === 'booked';
                   return (
-                    <div 
-                      key={slot.id} 
-                      className={`p-4 rounded-2xl border flex items-center justify-between gap-4 transition-all duration-200 ${
-                        isBooked 
-                          ? 'border-emerald-200 bg-emerald-50/60 shadow-xs' 
+                    <div
+                      key={slot.id}
+                      className={`p-4 rounded-2xl border flex items-center justify-between gap-4 transition-all duration-200 ${isBooked
+                          ? 'border-emerald-200 bg-emerald-50/60 shadow-xs'
                           : 'border-slate-200 bg-white shadow-xs hover:border-brand-300'
-                      }`}
+                        }`}
                     >
                       <div className="flex items-start gap-2.5 text-left">
                         <Clock className={`w-4 h-4 mt-0.5 ${isBooked ? 'text-emerald-600' : 'text-brand-600'}`} />
