@@ -25,3 +25,11 @@ services:
         value: "false"
       - key: VITE_STUN_SERVER
         value: stun:stun.l.google.com:19302
+      - key: BREVO_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: EMAIL_USER
+        sync: false
+      - key: EMAIL_PASS
+        sync: false

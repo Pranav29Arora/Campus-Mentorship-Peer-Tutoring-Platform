@@ -5,24 +5,133 @@ let cachedTransporter = null;
 let initPromise = null;
 
 /**
- * Creates and returns a Nodemailer transporter.
- * If EMAIL_USER and EMAIL_PASS are set in .env, uses Gmail SMTP.
- * Otherwise, auto-generates and caches an instant Ethereal Email test account.
+ * Creates a Nodemailer-compatible HTTPS API transport for Brevo (port 443).
+ * Works on Render Free Tier where outbound SMTP ports (25/465/587) are blocked.
+ */
+const createBrevoTransport = (apiKey, fromEmail) => ({
+  sendMail: async ({ to, replyTo, subject, text, html }) => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10000);
+    try {
+      const resp = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+          'api-key': apiKey,
+          'Content-Type': 'application/json',
+          Accept: 'application/json'
+        },
+        body: JSON.stringify({
+          sender: { name: 'CampusConnect', email: fromEmail },
+          to: [{ email: to }],
+          ...(replyTo ? { replyTo: { email: replyTo } } : {}),
+          subject,
+          htmlContent: html,
+          textContent: text
+        }),
+        signal: controller.signal
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        throw new Error(`Brevo API error (${resp.status}): ${data.message || JSON.stringify(data)}`);
+      }
+      return { messageId: data.messageId || `brevo_${Date.now()}` };
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+});
+
+/**
+ * Creates a Nodemailer-compatible HTTPS API transport for Resend (port 443).
+ * Works on Render Free Tier where outbound SMTP ports (25/465/587) are blocked.
+ */
+const createResendTransport = (apiKey, fromEmail) => ({
+  sendMail: async ({ from, to, replyTo, subject, text, html }) => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10000);
+    try {
+      const resp = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          from: from || `"CampusConnect" <${fromEmail}>`,
+          to: [to],
+          ...(replyTo ? { reply_to: replyTo } : {}),
+          subject,
+          html,
+          text
+        }),
+        signal: controller.signal
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        throw new Error(`Resend API error (${resp.status}): ${data.message || JSON.stringify(data)}`);
+      }
+      return { messageId: data.id || `resend_${Date.now()}` };
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+});
+
+/**
+ * Creates and returns an email transporter.
+ * Priority:
+ * 1. Brevo / Resend HTTPS API (works on Render Free Tier & all cloud hosts)
+ * 2. Gmail SMTP via Nodemailer (works locally & on paid instances with SMTP open)
+ * 3. Instant Ethereal test account fallback
  */
 const getTransporter = async () => {
+  const brevoKey = (env.BREVO_API_KEY || process.env.BREVO_API_KEY || '').trim();
+  const resendKey = (env.RESEND_API_KEY || process.env.RESEND_API_KEY || '').trim();
   const user = (env.EMAIL_USER || process.env.EMAIL_USER || '').trim();
   const rawPass = (env.EMAIL_PASS || process.env.EMAIL_PASS || '').trim();
+  const customFrom = (env.EMAIL_FROM || process.env.EMAIL_FROM || '').trim();
 
-  // 1. Live Gmail SMTP credentials configured in .env
+  // 1a. Brevo HTTPS API (recommended on Render Free Tier)
+  if (brevoKey) {
+    const fromEmail = customFrom || user;
+    if (!fromEmail) {
+      console.warn('[Email] BREVO_API_KEY is set but EMAIL_FROM / EMAIL_USER is missing.');
+    } else {
+      return {
+        transporter: createBrevoTransport(brevoKey, fromEmail),
+        fromEmail,
+        isEthereal: false,
+        provider: 'brevo'
+      };
+    }
+  }
+
+  // 1b. Resend HTTPS API (recommended on Render Free Tier with verified domain)
+  if (resendKey) {
+    const fromEmail = customFrom || 'onboarding@resend.dev';
+    return {
+      transporter: createResendTransport(resendKey, fromEmail),
+      fromEmail,
+      isEthereal: false,
+      provider: 'resend'
+    };
+  }
+
+  // 2. Live Gmail SMTP credentials configured in .env (note: Render Free Tier blocks SMTP ports 25/465/587)
   if (user && rawPass) {
     const pass = rawPass.replace(/\s+/g, '');
     return {
       transporter: nodemailer.createTransport({
         service: 'gmail',
-        auth: { user, pass }
+        auth: { user, pass },
+        family: 4,
+        connectionTimeout: 10000,
+        greetingTimeout: 10000,
+        socketTimeout: 15000
       }),
-      fromEmail: user,
-      isEthereal: false
+      fromEmail: customFrom || user,
+      isEthereal: false,
+      provider: 'gmail-smtp'
     };
   }
 
@@ -72,9 +181,15 @@ const getTransporter = async () => {
  * Optional helper to pre-warm the transporter on server launch for sub-second first-email delivery.
  */
 const initEmailService = () => {
-  getTransporter().catch((err) => {
-    console.warn('[Email] Background pre-warm notice:', err.message || err);
-  });
+  getTransporter()
+    .then((svc) => {
+      if (svc?.provider) {
+        console.log(`[Email] Active email provider: ${svc.provider} (from: ${svc.fromEmail})`);
+      }
+    })
+    .catch((err) => {
+      console.warn('[Email] Background pre-warm notice:', err.message || err);
+    });
 };
 
 /**
@@ -235,7 +350,7 @@ const buildEmailTemplate = ({ recipientRole, recipientName, otherPartyLabel, oth
       </p>
 
       <div class="cta-container">
-        <a href="${env.CORS_ORIGIN || 'http://localhost:5173'}/bookings" class="btn">View Bookings Calendar</a>
+        <a href="${env.FRONTEND_URL || env.CORS_ORIGIN || 'http://localhost:5173'}/bookings" class="btn">View Bookings Calendar</a>
       </div>
     </div>
 
