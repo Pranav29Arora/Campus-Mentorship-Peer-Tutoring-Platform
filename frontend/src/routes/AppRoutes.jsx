@@ -161,6 +161,14 @@ const AppRoutes = () => {
         }
       />
       <Route
+        path="/admin/slots"
+        element={
+          <ProtectedRoute allowedRoles={['admin']}>
+            <AdminDashboard activeTab="slots" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
         path="/admin/statistics"
         element={
           <ProtectedRoute allowedRoles={['admin']}>

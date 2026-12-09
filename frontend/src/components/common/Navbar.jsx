@@ -48,12 +48,12 @@ const Navbar = () => {
 
   const renderNavLinks = (isMobile = false) => {
     const activeClass = isMobile
-      ? "block px-4 py-2.5 text-brand-600 font-bold bg-brand-50 rounded-xl"
-      : "text-brand-600 font-bold relative after:absolute after:bottom-[-20px] after:left-0 after:w-full after:h-[2.5px] after:bg-brand-600 after:rounded-full";
+      ? "block px-4 py-2.5 text-white font-bold bg-[#0c1e42] rounded-xl shadow-xs"
+      : "text-[#0c1e42] font-extrabold relative after:absolute after:bottom-[-20px] after:left-0 after:w-full after:h-[3px] after:bg-amber-600 after:rounded-full";
     
     const inactiveClass = isMobile
-      ? "block px-4 py-2.5 text-slate-600 hover:text-brand-600 hover:bg-slate-50 rounded-xl transition-all font-medium"
-      : "text-slate-600 hover:text-brand-600 transition-colors duration-200 font-medium";
+      ? "block px-4 py-2.5 text-slate-700 hover:text-[#0c1e42] hover:bg-slate-100 rounded-xl transition-all font-semibold"
+      : "text-slate-700 hover:text-[#0c1e42] transition-colors duration-200 font-semibold";
 
     const commonLinks = [
       { label: 'Home', path: '/' }
@@ -76,7 +76,9 @@ const Navbar = () => {
       } else if (user.role === 'admin') {
         roleLinks = [
           { label: 'Admin Hub', path: '/admin/dashboard' },
-          { label: 'User Directory', path: '/admin/users' }
+          { label: 'User Directory', path: '/admin/users' },
+          { label: 'Bookings', path: '/admin/bookings' },
+          { label: 'Mentor Slots', path: '/admin/slots' }
         ];
       }
     } else {
@@ -103,23 +105,29 @@ const Navbar = () => {
     );
   };
 
+  const portalLabel = user?.role === 'admin'
+    ? 'Admin Console'
+    : user?.role === 'mentor'
+    ? 'Mentor Portal'
+    : 'Student Portal';
+
   return (
-    <nav className="glass-panel sticky top-0 z-50 shadow-sm border-b border-slate-200/80 bg-white/80 backdrop-blur-md">
+    <nav className="sticky top-0 z-50 border-b-2 border-slate-300 bg-white shadow-sm">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between h-16 items-center">
           
           {/* Logo */}
           <div className="flex-shrink-0 flex items-center">
-            <Link to={getDashboardLink()} className="flex items-center gap-2.5 group">
-              <span className="w-10 h-10 bg-gradient-to-tr from-brand-600 to-indigo-600 rounded-xl flex items-center justify-center shadow-md shadow-brand-500/25 group-hover:scale-105 transition-transform duration-300">
-                <BookOpen className="w-5 h-5 text-white" />
+            <Link to={getDashboardLink()} className="flex items-center gap-3 group">
+              <span className="w-10 h-10 bg-academic-navy rounded-xl flex items-center justify-center shadow-sm border border-amber-500/30 group-hover:scale-105 transition-transform duration-300">
+                <BookOpen className="w-5 h-5 text-amber-300" />
               </span>
               <div className="flex flex-col">
-                <span className="font-sans font-extrabold text-xl tracking-tight bg-gradient-to-r from-slate-900 via-brand-700 to-indigo-600 bg-clip-text text-transparent">
+                <span className="font-serif font-bold text-xl tracking-tight text-academic-navy leading-none">
                   CampusConnect
                 </span>
-                <span className="text-[10px] font-semibold text-slate-400 -mt-1 tracking-wider uppercase">
-                  Peer Mentorship
+                <span className="text-[10px] font-bold text-amber-700 mt-1 tracking-[0.16em] uppercase">
+                  Academic Mentorship
                 </span>
               </div>
             </Link>
@@ -168,7 +176,7 @@ const Navbar = () => {
 
                       <div className="max-h-64 overflow-y-auto divide-y divide-slate-50">
                         {(!notifications || notifications.length === 0) ? (
-                          <div className="px-4 py-6 text-center text-xs text-slate-400 italic">
+                          <div className="px-4 py-6 text-center text-xs text-slate-700 font-medium italic">
                             No notifications yet.
                           </div>
                         ) : (
@@ -177,19 +185,19 @@ const Navbar = () => {
                               key={n.id}
                               onClick={() => handleNotifClick(n)}
                               className={`px-4 py-2.5 hover:bg-slate-50 transition-colors cursor-pointer ${
-                                !n.read ? 'bg-brand-50/20' : ''
+                                !n.read ? 'bg-indigo-50/50' : ''
                               }`}
                             >
-                              <p className="text-xs font-bold text-slate-800 flex justify-between items-start gap-2">
+                              <p className="text-xs font-bold text-slate-900 flex justify-between items-start gap-2">
                                 <span>{n.title}</span>
                                 {!n.read && (
-                                  <span className="w-1.5 h-1.5 bg-rose-500 rounded-full flex-shrink-0 mt-1" />
+                                  <span className="w-1.5 h-1.5 bg-rose-600 rounded-full flex-shrink-0 mt-1" />
                                 )}
                               </p>
-                              <p className="text-[10px] text-slate-500 mt-0.5 leading-relaxed">
+                              <p className="text-[11px] text-slate-700 font-medium mt-0.5 leading-relaxed">
                                 {n.message}
                               </p>
-                              <span className="text-[8px] text-slate-400 font-medium block mt-1">
+                              <span className="text-[10px] text-slate-600 font-semibold block mt-1">
                                 {new Date(n.createdAt).toLocaleDateString()} {new Date(n.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                               </span>
                             </div>
@@ -215,8 +223,8 @@ const Navbar = () => {
                     />
                     <div className="text-left">
                       <p className="text-xs font-bold text-slate-800 leading-none">{user.name}</p>
-                      <span className="inline-block mt-0.5 text-[10px] font-semibold text-brand-600 bg-brand-50 px-1.5 py-0.2 rounded capitalize">
-                        {user.role}
+                      <span className="inline-block mt-0.5 text-[10px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.2 rounded">
+                        {portalLabel}
                       </span>
                     </div>
                   </button>
@@ -266,13 +274,13 @@ const Navbar = () => {
               <div className="flex items-center gap-3">
                 <Link
                   to="/login"
-                  className="px-4 py-2 rounded-xl text-sm font-bold text-slate-700 hover:text-brand-600 hover:bg-slate-100/70 transition-all"
+                  className="px-4 py-2 rounded-xl text-sm font-bold text-slate-800 hover:text-[#0c1e42] hover:bg-slate-100 border border-slate-300 transition-all"
                 >
                   Log In
                 </Link>
                 <Link
                   to="/register"
-                  className="px-4 py-2 rounded-xl text-sm font-bold bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-700 hover:to-indigo-700 text-white shadow-sm shadow-brand-500/25 hover:shadow-md hover:shadow-brand-500/35 hover:-translate-y-0.5 transition-all duration-200"
+                  className="px-4 py-2 rounded-xl text-sm font-bold bg-gradient-to-r from-[#0c1e42] to-[#1e3a8a] hover:from-[#07142e] hover:to-[#172554] text-white shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-200"
                 >
                   Get Started Free
                 </Link>
@@ -316,7 +324,7 @@ const Navbar = () => {
 
                     <div className="max-h-64 overflow-y-auto divide-y divide-slate-50">
                       {(!notifications || notifications.length === 0) ? (
-                        <div className="px-4 py-6 text-center text-xs text-slate-400 italic">
+                        <div className="px-4 py-6 text-center text-xs text-slate-700 font-medium italic">
                           No notifications yet.
                         </div>
                       ) : (
@@ -325,19 +333,19 @@ const Navbar = () => {
                             key={n.id}
                             onClick={() => handleNotifClick(n)}
                             className={`px-4 py-2.5 hover:bg-slate-50 transition-colors cursor-pointer ${
-                              !n.read ? 'bg-brand-50/20' : ''
+                              !n.read ? 'bg-indigo-50/50' : ''
                             }`}
                           >
-                            <p className="text-xs font-bold text-slate-800 flex justify-between items-start gap-2">
+                            <p className="text-xs font-bold text-slate-900 flex justify-between items-start gap-2">
                               <span>{n.title}</span>
                               {!n.read && (
-                                <span className="w-1.5 h-1.5 bg-rose-500 rounded-full flex-shrink-0 mt-1" />
+                                <span className="w-1.5 h-1.5 bg-rose-600 rounded-full flex-shrink-0 mt-1" />
                               )}
                             </p>
-                            <p className="text-[10px] text-slate-500 mt-0.5 leading-relaxed">
+                            <p className="text-[11px] text-slate-700 font-medium mt-0.5 leading-relaxed">
                               {n.message}
                             </p>
-                            <span className="text-[8px] text-slate-400 font-medium block mt-1">
+                            <span className="text-[10px] text-slate-600 font-semibold block mt-1">
                               {new Date(n.createdAt).toLocaleDateString()} {new Date(n.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                             </span>
                           </div>

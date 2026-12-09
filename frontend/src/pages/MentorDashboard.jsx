@@ -8,7 +8,7 @@ import UpcomingSession from '../components/dashboard/UpcomingSession';
 import RecentActivity from '../components/dashboard/RecentActivity';
 import ReviewCard from '../components/reviews/ReviewCard';
 import Button from '../components/common/Button';
-import { Calendar, Clock, Users, Star, Award, PlusCircle, UserCheck, Sparkles } from 'lucide-react';
+import { Calendar, Clock, Users, Star, Award, PlusCircle, UserCheck, BookOpen } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { mentorService } from '../services/mentorService';
 
@@ -65,6 +65,10 @@ const MentorDashboard = () => {
     return a.startTime.localeCompare(b.startTime);
   });
 
+  const upcomingBooked = mentorBookings
+    .filter(b => b.status === 'upcoming')
+    .sort((a, b) => new Date(a.date) - new Date(b.date) || a.startTime.localeCompare(b.startTime));
+
   const upcomingBookings = allScheduled;
 
   // Unique students connected
@@ -75,34 +79,38 @@ const MentorDashboard = () => {
   const todaySessions = allScheduled.filter(b => b.date === todayStr);
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
+    <div className="min-h-screen flex flex-col bg-[#edf1f7]">
       <Navbar />
 
       <div className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10 text-left">
 
-        {/* Welcome Header */}
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-8">
+        {/* Classic Academic Mentor Header Banner */}
+        <div className="academic-banner rounded-3xl p-6 sm:p-8 mb-8 text-white flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6">
           <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-50 border border-brand-200 text-brand-700 text-xs font-bold mb-2">
-              <Sparkles className="w-3.5 h-3.5 text-brand-600" />
-              Mentor Workspace
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400 text-slate-950 text-xs font-extrabold mb-3">
+              <Award className="w-3.5 h-3.5 text-slate-950" />
+              Faculty & Senior Mentor Portal • {user?.department || 'Campus'}
             </div>
-            <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-900 font-sans">Mentor Dashboard</h1>
-            <p className="text-sm text-slate-500 mt-1">
-              Academic mentoring portal for <strong className="text-slate-800 font-bold">{user?.name}</strong>. Manage bookings and publish time slots.
+            <h1 className="text-3xl sm:text-4xl font-bold text-white font-serif tracking-tight">Mentor Dashboard</h1>
+            <p className="text-sm text-slate-100 font-medium mt-1.5 max-w-2xl">
+              Academic mentoring console for <strong className="text-amber-300 font-bold">{user?.name}</strong>. Host live 1-on-1 classes, publish office hours, and guide junior students.
             </p>
           </div>
 
-          <div className="flex gap-2.5">
-            <Link to="/mentor/availability">
-              <Button variant="primary" size="sm" icon={PlusCircle} className="font-bold shadow-md shadow-brand-500/25">
-                Add Availability
-              </Button>
+          <div className="flex gap-2.5 flex-wrap">
+            <Link
+              to="/mentor/availability"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-xs shadow-sm transition-all"
+            >
+              <PlusCircle className="w-4 h-4" />
+              Add Availability
             </Link>
-            <Link to="/mentor/profile">
-              <Button variant="outline" size="sm" icon={UserCheck} className="font-bold">
-                Edit Profile
-              </Button>
+            <Link
+              to="/mentor/profile"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/35 font-bold text-xs transition-all"
+            >
+              <UserCheck className="w-4 h-4" />
+              Edit Profile
             </Link>
           </div>
         </div>
@@ -143,12 +151,12 @@ const MentorDashboard = () => {
 
             {/* Today's appointments */}
             <div className="space-y-4">
-              <h3 className="text-lg font-bold text-slate-900 font-sans flex items-center gap-2">
-                <Clock className="w-5 h-5 text-brand-600" />
+              <h3 className="text-xl font-bold text-[#0c1e42] font-serif flex items-center gap-2">
+                <Clock className="w-5 h-5 text-amber-700" />
                 Today's Sessions
               </h3>
               {todaySessions.length === 0 ? (
-                <div className="bg-white p-6 text-center rounded-3xl border border-slate-200 text-slate-500 text-sm shadow-sm font-medium">
+                <div className="bg-white p-6 text-center rounded-2xl border-2 border-slate-300 text-slate-700 text-sm shadow-sm font-semibold">
                   No sessions scheduled for today ({todayStr}).
                 </div>
               ) : (
@@ -160,19 +168,48 @@ const MentorDashboard = () => {
               )}
             </div>
 
-            {/* Upcoming bookings list */}
+            {/* Booked Student Sessions vs Open Office-Hour Slots */}
             <div className="space-y-4">
-              <h3 className="text-lg font-bold text-slate-900 font-sans flex items-center gap-2">
-                <Calendar className="w-5 h-5 text-brand-600" />
-                All Scheduled Bookings
-              </h3>
-              {upcomingBookings.length === 0 ? (
-                <div className="bg-white p-8 text-center rounded-3xl border border-slate-200 text-slate-500 text-sm shadow-sm font-medium">
-                  You have no upcoming tutoring sessions scheduled.
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <h3 className="text-xl font-bold text-[#0c1e42] font-serif flex items-center gap-2">
+                  <Calendar className="w-5 h-5 text-amber-700" />
+                  Booked Student Sessions ({upcomingBooked.length})
+                </h3>
+                <Link to="/mentor/bookings" className="text-xs font-extrabold text-[#0c1e42] hover:text-amber-700 underline">
+                  Manage bookings →
+                </Link>
+              </div>
+              {upcomingBooked.length === 0 ? (
+                <div className="bg-white p-8 text-center rounded-2xl border-2 border-slate-300 text-slate-700 text-sm shadow-sm font-semibold">
+                  No student bookings confirmed yet.
                 </div>
               ) : (
                 <div className="space-y-4">
-                  {upcomingBookings.map(b => (
+                  {upcomingBooked.map(b => (
+                    <UpcomingSession key={b.id} booking={b} role="mentor" />
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Open Published Slots */}
+            <div className="space-y-4">
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <h3 className="text-xl font-bold text-[#0c1e42] font-serif flex items-center gap-2">
+                  <BookOpen className="w-5 h-5 text-amber-700" />
+                  Published Open Office-Hour Slots ({unbookedPseudoBookings.length})
+                </h3>
+                <Link to="/mentor/availability" className="text-xs font-extrabold text-[#0c1e42] hover:text-amber-700 underline">
+                  Publish / edit slots →
+                </Link>
+              </div>
+              {unbookedPseudoBookings.length === 0 ? (
+                <div className="bg-white p-6 text-center rounded-2xl border-2 border-slate-300 text-slate-700 text-sm shadow-sm font-semibold">
+                  All published slots are booked or none published yet.
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {unbookedPseudoBookings.map(b => (
                     <UpcomingSession key={b.id} booking={b} role="mentor" />
                   ))}
                 </div>
@@ -181,12 +218,12 @@ const MentorDashboard = () => {
 
             {/* Recent reviews list */}
             <div className="space-y-4">
-              <h3 className="text-lg font-bold text-slate-900 font-sans flex items-center gap-2">
-                <Star className="w-5 h-5 text-brand-600" />
+              <h3 className="text-xl font-bold text-[#0c1e42] font-serif flex items-center gap-2">
+                <Star className="w-5 h-5 text-amber-600" />
                 Recent Student Reviews
               </h3>
               {reviews.length === 0 ? (
-                <p className="text-xs text-slate-400 italic pl-1">No student reviews received yet.</p>
+                <p className="text-xs text-slate-700 font-medium italic pl-1">No student reviews received yet.</p>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {reviews.slice(0, 4).map(r => (

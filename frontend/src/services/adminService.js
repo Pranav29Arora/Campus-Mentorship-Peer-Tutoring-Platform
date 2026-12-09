@@ -16,6 +16,9 @@ export const adminService = {
       const totalBookings = allBookings.length;
       const completedSessions = allBookings.filter(b => b.status === 'completed').length;
       const activeUsers = allUsers.filter(u => u.status === 'active').length;
+      const liveActiveRooms = allBookings.filter(
+        b => b.meetingStatus === 'connected' || b.meetingStatus === 'connecting'
+      ).length;
 
       let avgRating = 5.0;
       if (allReviews.length > 0) {
@@ -50,6 +53,7 @@ export const adminService = {
           totalBookings,
           completedSessions,
           activeUsers,
+          liveActiveRooms,
           avgRating
         },
         charts: {
@@ -63,9 +67,29 @@ export const adminService = {
     }
   },
 
+  getActivity: async () => {
+    if (USE_MOCK) {
+      return [];
+    } else {
+      const response = await apiClient.get('/admin/activity');
+      return response.data.data || [];
+    }
+  },
+
   getUsers: async () => {
     if (USE_MOCK) {
-      return storage.getUsers();
+      const mentors = storage.getMentors();
+      return storage.getUsers().map(u => {
+        const m = mentors.find(mt => mt.userId === u.id);
+        return {
+          ...u,
+          mentorId: m?.id || null,
+          bio: m?.bio || '',
+          subjects: m?.subjects || [],
+          rating: m?.rating || null,
+          totalSessions: m?.totalSessions || 0
+        };
+      });
     } else {
       const response = await apiClient.get('/admin/users');
       return response.data.data;
@@ -84,6 +108,77 @@ export const adminService = {
     } else {
       const response = await apiClient.put(`/admin/users/${userId}/status`, { status });
       return response.data.data;
+    }
+  },
+
+  updateUser: async (userId, updateData) => {
+    if (USE_MOCK) {
+      const users = storage.getUsers();
+      const idx = users.findIndex(u => u.id === userId);
+      if (idx === -1) throw new Error('User not found.');
+      users[idx] = { ...users[idx], ...updateData };
+      storage.setUsers(users);
+
+      if (users[idx].role === 'mentor') {
+        const mentors = storage.getMentors();
+        const mIdx = mentors.findIndex(m => m.userId === userId);
+        if (mIdx !== -1) {
+          mentors[mIdx] = {
+            ...mentors[mIdx],
+            name: users[idx].name,
+            department: users[idx].department,
+            year: users[idx].year,
+            bio: updateData.bio ?? mentors[mIdx].bio,
+            subjects: updateData.subjects ?? mentors[mIdx].subjects
+          };
+          storage.setMentors(mentors);
+        }
+      }
+      return users[idx];
+    } else {
+      const response = await apiClient.put(`/admin/users/${userId}`, updateData);
+      return response.data.data;
+    }
+  },
+
+  deleteUser: async (userId) => {
+    if (USE_MOCK) {
+      const users = storage.getUsers().filter(u => u.id !== userId);
+      storage.setUsers(users);
+      const mentors = storage.getMentors().filter(m => m.userId !== userId);
+      storage.setMentors(mentors);
+      return { success: true };
+    } else {
+      const response = await apiClient.delete(`/admin/users/${userId}`);
+      return response.data;
+    }
+  },
+
+  getAllAvailability: async () => {
+    if (USE_MOCK) {
+      const mentors = storage.getMentors();
+      return storage.getAvailability().map(s => {
+        const m = mentors.find(mt => mt.id === s.mentorId);
+        return {
+          ...s,
+          mentorName: m?.name || 'Mentor',
+          mentorDepartment: m?.department || ''
+        };
+      });
+    } else {
+      const response = await apiClient.get('/admin/availability');
+      return response.data.data || [];
+    }
+  },
+
+  deleteAvailabilitySlot: async (slotId) => {
+    if (USE_MOCK) {
+      const slots = storage.getAvailability().filter(s => s.id !== slotId);
+      storage.setAvailability(slots);
+      return { success: true };
+    } else {
+      const response = await apiClient.delete(`/admin/availability/${slotId}`);
+      return response.data;
     }
   }
 };

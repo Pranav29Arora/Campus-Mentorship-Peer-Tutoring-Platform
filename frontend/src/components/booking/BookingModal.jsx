@@ -136,10 +136,10 @@ const BookingModal = ({ mentor, isOpen, onClose, initialSlot = null }) => {
           {error && <ErrorMessage message={error} />}
 
           {dates.length === 0 ? (
-            <div className="text-center py-8 text-slate-500">
-              <Calendar className="w-10 h-10 mx-auto mb-2 text-slate-400" />
-              <p className="font-semibold text-slate-700">No Open Slots Available</p>
-              <p className="text-xs text-slate-400 mt-1">This mentor hasn't published upcoming open slots yet.</p>
+            <div className="text-center py-8 text-slate-700">
+              <Calendar className="w-10 h-10 mx-auto mb-2 text-slate-600" />
+              <p className="font-bold text-slate-900">No Open Slots Available</p>
+              <p className="text-xs text-slate-700 font-medium mt-1">This mentor hasn't published upcoming open slots yet.</p>
             </div>
           ) : (
             <div className="space-y-6 max-h-96 overflow-y-auto pr-1">

@@ -36,17 +36,17 @@ const Modal = ({ isOpen, onClose, title, children, size = 'md' }) => {
       />
 
       {/* Modal Dialog */}
-      <div className={`w-full ${sizeClasses[size]} bg-white rounded-2xl shadow-2xl border border-slate-200 z-10 animate-in fade-in zoom-in-95 duration-200 overflow-hidden`}>
-        <div className="flex justify-between items-center px-6 py-4 border-b border-slate-100 bg-slate-50/70">
-          <h3 className="text-lg font-bold text-slate-800 font-sans">{title}</h3>
+      <div className={`w-full ${sizeClasses[size]} bg-white rounded-2xl shadow-2xl border-2 border-slate-300 z-10 animate-in fade-in zoom-in-95 duration-200 overflow-hidden`}>
+        <div className="flex justify-between items-center px-6 py-4 border-b border-slate-200 bg-slate-100">
+          <h3 className="text-lg font-bold text-[#0c1e42] font-serif">{title}</h3>
           <button 
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition-colors"
+            className="p-1.5 rounded-lg text-slate-700 hover:text-slate-950 hover:bg-slate-200 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
-        <div className="p-6 text-slate-700">
+        <div className="p-6 text-slate-800">
           {children}
         </div>
       </div>

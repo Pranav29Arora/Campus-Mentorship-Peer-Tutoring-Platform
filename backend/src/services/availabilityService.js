@@ -1,5 +1,5 @@
 const supabase = require('../config/supabase');
-const { emitAvailabilityUpdate, emitBookingUpdate } = require('../utils/socketEmitter');
+const { emitAvailabilityUpdate, emitBookingUpdate, emitPlatformActivity } = require('../utils/socketEmitter');
 const { invalidateMentorsCache } = require('./mentorService');
 
 const formatSlot = (s) => ({
@@ -77,6 +77,10 @@ const createSlot = async (mentorId, slotData) => {
   invalidateMentorsCache();
   const formatted = formatSlot(newSlot);
   emitAvailabilityUpdate('slot_created', { mentorId, slot: formatted });
+  emitPlatformActivity('slot_created', `New ${formatted.subject} slot published for ${formatted.date} (${formatted.startTime})`, {
+    mentorId,
+    slotId: formatted.id
+  });
   return formatted;
 };
 
@@ -131,6 +135,10 @@ const deleteSlot = async (mentorId, slotId) => {
 
   invalidateMentorsCache();
   emitAvailabilityUpdate('slot_deleted', { mentorId: targetMentorId, slotId });
+  emitPlatformActivity('slot_deleted', `Availability slot on ${slot.date} (${slot.start_time}) was removed`, {
+    mentorId: targetMentorId,
+    slotId
+  });
 
   return { success: true, message: 'Slot deleted successfully.' };
 };

@@ -85,21 +85,18 @@ const Register = () => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
+    <div className="min-h-screen flex flex-col bg-[#edf1f7]">
       <Navbar />
 
       <div className="flex-1 flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8 relative overflow-hidden">
-        {/* Ambient background glow */}
-        <div className="absolute top-1/3 left-1/2 -translate-x-1/2 w-[600px] h-[500px] bg-gradient-to-tr from-brand-100/40 via-indigo-100/30 to-purple-100/40 rounded-full blur-3xl pointer-events-none -z-10" />
-
-        <div className="max-w-xl w-full bg-white rounded-3xl p-8 sm:p-10 border border-slate-200 shadow-xl relative z-10 space-y-6">
+        <div className="max-w-xl w-full bg-white rounded-3xl p-8 sm:p-10 border-2 border-slate-300 shadow-2xl relative z-10 space-y-6">
           
           <div className="text-center">
-            <span className="inline-flex items-center justify-center w-12 h-12 bg-gradient-to-tr from-brand-600 to-indigo-600 rounded-2xl shadow-md shadow-brand-500/25 mb-4 text-white">
+            <span className="inline-flex items-center justify-center w-12 h-12 bg-[#0c1e42] rounded-2xl shadow-md mb-4 text-amber-300 border border-amber-400/40">
               <UserPlus className="w-6 h-6" />
             </span>
-            <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 font-sans">Create Your Account</h2>
-            <p className="text-sm text-slate-500 mt-1">Join the CampusConnect peer mentorship network</p>
+            <h2 className="text-2xl sm:text-3xl font-bold text-[#0c1e42] font-serif">Create Your Account</h2>
+            <p className="text-sm text-slate-700 font-medium mt-1">Join the CampusConnect academic mentorship network</p>
           </div>
 
           {validationError && <ErrorMessage message={validationError} />}
@@ -118,12 +115,12 @@ const Register = () => {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Rahul Sharma"
-                  className="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 text-sm text-slate-800 placeholder-slate-400 transition-all"
+                  className="w-full px-4 py-2.5 rounded-xl border-2 border-slate-300 bg-white focus:outline-none focus:border-[#0c1e42] focus:ring-2 focus:ring-[#0c1e42]/20 text-sm text-slate-900 font-medium placeholder-slate-500 transition-all"
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                  University Roll Number <span className="text-rose-500">*</span>
+                <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-1.5">
+                  University Roll Number <span className="text-rose-600">*</span>
                 </label>
                 <input
                   type="text"
@@ -131,15 +128,15 @@ const Register = () => {
                   value={rollNumber}
                   onChange={(e) => setRollNumber(e.target.value)}
                   placeholder="e.g. 21BCSE101"
-                  className="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 text-sm text-slate-800 placeholder-slate-400 uppercase tracking-wider transition-all"
+                  className="w-full px-4 py-2.5 rounded-xl border-2 border-slate-300 bg-white focus:outline-none focus:border-[#0c1e42] focus:ring-2 focus:ring-[#0c1e42]/20 text-sm text-slate-900 font-medium placeholder-slate-500 uppercase tracking-wider transition-all"
                 />
               </div>
             </div>
 
             {/* Email Address */}
             <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                Email Address <span className="text-rose-500">*</span>
+              <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-1.5">
+                Email Address <span className="text-rose-600">*</span>
               </label>
               <input
                 type="email"
@@ -147,63 +144,63 @@ const Register = () => {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="rahul@example.com"
-                className="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 text-sm text-slate-800 placeholder-slate-400 transition-all"
+                className="w-full px-4 py-2.5 rounded-xl border-2 border-slate-300 bg-white focus:outline-none focus:border-[#0c1e42] focus:ring-2 focus:ring-[#0c1e42]/20 text-sm text-slate-900 font-medium placeholder-slate-500 transition-all"
               />
             </div>
 
             {/* Passwords Row */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Password</label>
+                <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-1.5">Password</label>
                 <input
                   type="password"
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 text-sm text-slate-800 placeholder-slate-400 transition-all"
+                  className="w-full px-4 py-2.5 rounded-xl border-2 border-slate-300 bg-white focus:outline-none focus:border-[#0c1e42] focus:ring-2 focus:ring-[#0c1e42]/20 text-sm text-slate-900 font-medium placeholder-slate-500 transition-all"
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Confirm Password</label>
+                <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-1.5">Confirm Password</label>
                 <input
                   type="password"
                   required
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 text-sm text-slate-800 placeholder-slate-400 transition-all"
+                  className="w-full px-4 py-2.5 rounded-xl border-2 border-slate-300 bg-white focus:outline-none focus:border-[#0c1e42] focus:ring-2 focus:ring-[#0c1e42]/20 text-sm text-slate-900 font-medium placeholder-slate-500 transition-all"
                 />
               </div>
             </div>
 
             {/* Role Select Buttons */}
             <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Choose Your Role</label>
+              <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-2">Choose Your Role</label>
               <div className="grid grid-cols-2 gap-3">
                 <button
                   type="button"
                   onClick={() => setRole('student')}
-                  className={`flex items-center justify-center gap-2 p-3 rounded-2xl border font-bold transition-all text-sm cursor-pointer ${
+                  className={`flex items-center justify-center gap-2 p-3 rounded-xl border-2 font-bold transition-all text-sm cursor-pointer ${
                     role === 'student'
-                      ? 'bg-brand-50 border-brand-500 text-brand-700 shadow-xs'
-                      : 'bg-slate-50 border-slate-200 text-slate-600 hover:border-slate-300'
+                      ? 'bg-[#0c1e42] border-[#0c1e42] text-white shadow-sm'
+                      : 'bg-slate-100 border-slate-300 text-slate-800 hover:border-[#0c1e42]'
                   }`}
                 >
-                  <User className="w-4 h-4 text-brand-600" />
+                  <User className="w-4 h-4" />
                   Student (Mentee)
                 </button>
                 
                 <button
                   type="button"
                   onClick={() => setRole('mentor')}
-                  className={`flex items-center justify-center gap-2 p-3 rounded-2xl border font-bold transition-all text-sm cursor-pointer ${
+                  className={`flex items-center justify-center gap-2 p-3 rounded-xl border-2 font-bold transition-all text-sm cursor-pointer ${
                     role === 'mentor'
-                      ? 'bg-amber-50 border-amber-500 text-amber-800 shadow-xs'
-                      : 'bg-slate-50 border-slate-200 text-slate-600 hover:border-slate-300'
+                      ? 'bg-amber-700 border-amber-700 text-white shadow-sm'
+                      : 'bg-slate-100 border-slate-300 text-slate-800 hover:border-amber-700'
                   }`}
                 >
-                  <Award className="w-4 h-4 text-amber-600" />
+                  <Award className="w-4 h-4" />
                   Senior Mentor
                 </button>
               </div>
@@ -212,11 +209,11 @@ const Register = () => {
             {/* Department & Year Row */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Department</label>
+                <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-1.5">Department</label>
                 <select
                   value={department}
                   onChange={(e) => setDepartment(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-brand-500 text-sm text-slate-800 cursor-pointer transition-all"
+                  className="w-full px-3.5 py-2.5 rounded-xl border-2 border-slate-300 bg-white focus:outline-none focus:border-[#0c1e42] text-sm text-slate-900 font-medium cursor-pointer transition-all"
                 >
                   {DEPARTMENTS.map(dept => (
                     <option key={dept} value={dept}>{dept}</option>
@@ -224,11 +221,11 @@ const Register = () => {
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Academic Year</label>
+                <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-1.5">Academic Year</label>
                 <select
                   value={year}
                   onChange={(e) => setYear(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-brand-500 text-sm text-slate-800 cursor-pointer transition-all"
+                  className="w-full px-3.5 py-2.5 rounded-xl border-2 border-slate-300 bg-white focus:outline-none focus:border-[#0c1e42] text-sm text-slate-900 font-medium cursor-pointer transition-all"
                 >
                   <option value="1">1st Year (Freshman)</option>
                   <option value="2">2nd Year (Sophomore)</option>
@@ -288,9 +285,9 @@ const Register = () => {
 
           </form>
 
-          <p className="text-xs text-slate-500 text-center font-medium">
+          <p className="text-xs text-slate-700 text-center font-semibold">
             Already have an account?{' '}
-            <Link to="/login" className="text-brand-600 hover:text-brand-700 font-bold transition-colors">
+            <Link to="/login" className="text-[#0c1e42] underline hover:text-amber-700 font-extrabold transition-colors">
               Log in here
             </Link>
           </p>

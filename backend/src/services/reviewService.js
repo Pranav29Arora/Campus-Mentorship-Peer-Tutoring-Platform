@@ -1,5 +1,6 @@
 const supabase = require('../config/supabase');
 const { invalidateMentorsCache } = require('./mentorService');
+const { emitReviewUpdate, emitPlatformActivity } = require('../utils/socketEmitter');
 
 const formatReview = (r) => ({
   id: r.id,
@@ -123,7 +124,7 @@ const createReview = async (studentId, reviewData) => {
     invalidateMentorsCache();
   }
 
-  return {
+  const reviewResult = {
     id: reviewId,
     bookingId,
     studentId,
@@ -133,6 +134,14 @@ const createReview = async (studentId, reviewData) => {
     comment: comment || '',
     createdAt: newReviewRow.created_at
   };
+
+  emitReviewUpdate('created', { review: reviewResult, mentorId: booking.mentor_id });
+  emitPlatformActivity('review_created', `${studentName} submitted a ${reviewResult.rating}★ session review`, {
+    bookingId,
+    mentorId: booking.mentor_id
+  });
+
+  return reviewResult;
 };
 
 module.exports = {

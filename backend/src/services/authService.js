@@ -3,6 +3,7 @@ const dbStore = require('./dbStore');
 const jwtUtil = require('../utils/jwt');
 const pwdUtil = require('../utils/password');
 const { invalidateMentorsCache } = require('./mentorService');
+const { emitUserUpdate, emitPlatformActivity } = require('../utils/socketEmitter');
 
 const DEMO_PASSWORDS = {
   'student@campusconnect.com': 'student123',
@@ -289,10 +290,18 @@ const register = async (userData) => {
   }
 
   const token = jwtUtil.generateToken({ id: newUserId, email: cleanEmail, role: userData.role });
+  const mappedUser = mapUserToResponse(newUserRow, mentorId);
+
+  emitUserUpdate('registered', { user: mappedUser });
+  emitPlatformActivity(
+    'user_registered',
+    `${cleanName} registered as a ${userData.role}`,
+    { userId: newUserId, role: userData.role }
+  );
 
   return {
     token,
-    user: mapUserToResponse(newUserRow, mentorId)
+    user: mappedUser
   };
 };
 
@@ -338,7 +347,14 @@ const updateProfile = async (userId, updateData) => {
     invalidateMentorsCache();
   }
 
-  return mapUserToResponse(updatedUser, mentorId);
+  const mapped = mapUserToResponse(updatedUser, mentorId);
+  emitUserUpdate('profile_updated', { user: mapped });
+  emitPlatformActivity('profile_updated', `${mapped.name} updated their ${mapped.role} profile`, {
+    userId: mapped.id,
+    role: mapped.role
+  });
+
+  return mapped;
 };
 
 module.exports = {

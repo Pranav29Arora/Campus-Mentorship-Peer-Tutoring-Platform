@@ -86,22 +86,22 @@ const Mentors = () => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
+    <div className="min-h-screen flex flex-col bg-[#edf1f7]">
       <Navbar />
 
       <div className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10">
 
         {/* Banner Title */}
-        <div className="text-left space-y-2 mb-8">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-50 border border-brand-200 text-brand-700 text-xs font-bold">
-            <Sparkles className="w-3.5 h-3.5 text-brand-600" />
-            Verified Senior Directory
+        <div className="academic-banner rounded-3xl p-6 sm:p-8 text-left space-y-2 mb-8 text-white">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400 text-slate-950 text-xs font-extrabold">
+            <Sparkles className="w-3.5 h-3.5 text-slate-950" />
+            Verified Senior Academic Directory
           </div>
-          <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-900 font-sans flex items-center gap-3">
+          <h1 className="text-3xl sm:text-4xl font-bold text-white font-serif flex items-center gap-3">
             Discover Campus Mentors
           </h1>
-          <p className="text-sm text-slate-500 max-w-2xl leading-relaxed">
-            Find and schedule 1-on-1 calls with experienced seniors from your department for course guidance, viva review, and interview prep.
+          <p className="text-sm text-slate-100 font-medium max-w-2xl leading-relaxed">
+            Browse verified senior mentors by department, subject mastery, and live slot availability for 1-on-1 academic tutoring and career preparation.
           </p>
         </div>
 

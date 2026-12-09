@@ -1,7 +1,7 @@
 const supabase = require('../config/supabase');
 const notificationService = require('./notificationService');
 const { sendBookingEmail } = require('../utils/sendEmail');
-const { emitBookingUpdate, emitAvailabilityUpdate } = require('../utils/socketEmitter');
+const { emitBookingUpdate, emitAvailabilityUpdate, emitPlatformActivity } = require('../utils/socketEmitter');
 const { invalidateMentorsCache } = require('./mentorService');
 
 const formatBooking = (b) => {
@@ -219,32 +219,34 @@ const createBooking = async (studentId, { mentorId, slotId }) => {
     });
   }
 
-  // 9. Send instant email notification to mentor & confirmation to student
+  // 9. Dispatch instant email notifications in the background so confirmation & live sync respond immediately
   console.log(`[Booking] Triggering instant session emails -> Mentor: ${mentorEmail} (${mentorName}), Student: ${studentEmail} (${studentName})`);
-  let emailDelivery = null;
-  try {
-    emailDelivery = await sendBookingEmail(
-      { name: mentorName, email: mentorEmail },
-      { name: studentName, email: studentEmail },
-      {
-        date: slot.date,
-        startTime: slot.start_time,
-        endTime: slot.end_time,
-        subject: slot.subject
-      }
-    );
-  } catch (emailErr) {
+  sendBookingEmail(
+    { name: mentorName, email: mentorEmail },
+    { name: studentName, email: studentEmail },
+    {
+      date: slot.date,
+      startTime: slot.start_time,
+      endTime: slot.end_time,
+      subject: slot.subject
+    }
+  ).catch((emailErr) => {
     console.error('[Email Error] Failed to send booking notification email:', emailErr.message || emailErr);
-  }
+  });
 
   // 10. Broadcast real-time update to all connected clients & invalidate mentor slot cache
   invalidateMentorsCache();
   emitBookingUpdate('created', { booking: resultBooking, mentorId, studentId });
   emitAvailabilityUpdate('booked', { mentorId, slotId, date: slot.date, startTime: slot.start_time });
+  emitPlatformActivity(
+    'booking_created',
+    `${studentName} booked ${slot.subject || 'a session'} with ${mentorName} (${slot.date} ${slot.start_time})`,
+    { bookingId, mentorId, studentId }
+  );
 
   return {
     ...resultBooking,
-    emailDispatched: emailDelivery?.success || false
+    emailDispatched: true
   };
 };
 
@@ -351,6 +353,11 @@ const updateBookingStatus = async (userId, role, bookingId, { status }) => {
   // Broadcast real-time update & invalidate mentor slot cache
   invalidateMentorsCache();
   emitBookingUpdate(status, { bookingId, status, mentorId: booking.mentor_id, studentId: booking.student_id });
+  emitPlatformActivity(
+    `booking_${status}`,
+    `Session (${booking.subject}) between ${studentName} & ${mentorName} marked ${status}`,
+    { bookingId, status }
+  );
   if (status === 'cancelled') {
     emitAvailabilityUpdate('freed', { mentorId: booking.mentor_id, date: booking.date, startTime: booking.start_time });
   }
@@ -422,6 +429,7 @@ const deleteBooking = async (userId, role, bookingId) => {
   // Broadcast deletion & invalidate mentor slot cache
   invalidateMentorsCache();
   emitBookingUpdate('deleted', { bookingId, mentorId: booking.mentor_id, studentId: booking.student_id });
+  emitPlatformActivity('booking_deleted', `Booking ${bookingId} was removed`, { bookingId });
 
   return { success: true, message: 'Session deleted successfully.' };
 };
@@ -491,6 +499,11 @@ const updateMeetingStatus = async (bookingId, meetingStatus) => {
         mentorId: booking.mentor_id,
         studentId: booking.student_id
       });
+      if (meetingStatus === 'connected') {
+        emitPlatformActivity('call_connected', `Live classroom video call active for session ${booking.id}`, {
+          bookingId: booking.id
+        });
+      }
     }
   } catch (err) {
     console.warn('[BookingService] Failed to update meeting_status:', err.message);

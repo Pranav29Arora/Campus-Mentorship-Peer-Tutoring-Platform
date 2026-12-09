@@ -51,36 +51,36 @@ const Bookings = () => {
   };
 
   const tabClass = (tab) => 
-    `flex-1 text-center py-3.5 text-sm font-bold transition-all duration-200 border-b-2 cursor-pointer ${
+    `flex-1 text-center py-3.5 text-sm font-extrabold transition-all duration-200 border-b-2 cursor-pointer ${
       activeTab === tab
-        ? 'border-brand-600 text-brand-600 bg-white'
-        : 'border-slate-200 text-slate-500 hover:text-slate-800 bg-slate-50/50'
+        ? 'border-[#0c1e42] text-white bg-[#0c1e42]'
+        : 'border-transparent text-slate-700 hover:text-[#0c1e42] bg-slate-100'
     }`;
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
+    <div className="min-h-screen flex flex-col bg-[#edf1f7]">
       <Navbar />
 
       <div className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10 text-left">
         
         {/* Header */}
-        <div className="mb-8">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-50 border border-brand-200 text-brand-700 text-xs font-bold mb-2">
-            <Sparkles className="w-3.5 h-3.5 text-brand-600" />
-            Active Schedule
+        <div className="academic-banner rounded-3xl p-6 sm:p-7 mb-8 text-white">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400 text-slate-950 text-xs font-extrabold mb-2">
+            <Sparkles className="w-3.5 h-3.5 text-slate-950" />
+            Academic Schedule & History
           </div>
-          <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-900 font-sans flex items-center gap-3">
+          <h1 className="text-3xl sm:text-4xl font-bold text-white font-serif flex items-center gap-3">
             Your Bookings Calendar
           </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Track scheduled 1-to-1 video mentoring sessions and completed tutoring history.
+          <p className="text-sm text-slate-100 font-medium mt-1">
+            Track scheduled 1-to-1 video mentoring sessions, enter active study rooms, and review completed session records.
           </p>
         </div>
 
         {error && <ErrorMessage message={error} />}
 
         {/* Tabs */}
-        <div className="flex w-full mb-6 rounded-2xl overflow-hidden border border-slate-200 shadow-xs">
+        <div className="flex w-full mb-6 rounded-2xl overflow-hidden border-2 border-slate-300 shadow-xs">
           <button onClick={() => setActiveTab('upcoming')} className={tabClass('upcoming')}>
             Upcoming Sessions ({bookings.filter(b => b.status === 'upcoming').length})
           </button>
@@ -113,10 +113,10 @@ const Bookings = () => {
               return (
                 <div 
                   key={b.id} 
-                  className={`bg-white p-6 rounded-3xl border transition-all duration-200 shadow-sm ${
+                  className={`bg-white p-6 rounded-2xl border-2 transition-all duration-200 shadow-sm ${
                     isUpcoming 
-                      ? 'border-brand-200 hover:shadow-md' 
-                      : 'border-slate-200 opacity-90'
+                      ? 'border-slate-300 border-l-4 border-l-[#0c1e42] hover:shadow-md' 
+                      : 'border-slate-300'
                   }`}
                 >
                   <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
@@ -150,7 +150,7 @@ const Bookings = () => {
                             {role === 'student' ? b.mentorName : b.studentName || 'Junior Student'}
                           </strong>
                         </p>
-                        <div className="flex items-center gap-4 text-xs text-slate-500 font-medium flex-wrap pt-0.5">
+                        <div className="flex items-center gap-4 text-xs text-slate-700 font-semibold flex-wrap pt-0.5">
                           <span className="flex items-center gap-1.5">
                             <Calendar className="w-3.5 h-3.5 text-brand-600" />
                             {b.date}
@@ -204,7 +204,7 @@ const Bookings = () => {
 
                       <button
                         onClick={() => handleDeleteBooking(b.id)}
-                        className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-all cursor-pointer"
+                        className="p-2 rounded-xl border border-slate-300 text-slate-700 hover:text-rose-700 hover:bg-rose-50 hover:border-rose-300 transition-all cursor-pointer"
                         title="Delete session"
                       >
                         <Trash2 className="w-4 h-4" />

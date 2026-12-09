@@ -67,6 +67,8 @@ export const AppProvider = ({ children }) => {
 
     socket.on('booking_updated', handleBookingChanged);
     socket.on('availability_updated', handleAvailabilityChanged);
+    socket.on('user_updated', handleBookingChanged);
+    socket.on('review_updated', handleBookingChanged);
 
     // 2. Window Focus Auto-Sync (e.g. user returns from email or another tab)
     const handleFocus = () => {
@@ -83,6 +85,8 @@ export const AppProvider = ({ children }) => {
     return () => {
       socket.off('booking_updated', handleBookingChanged);
       socket.off('availability_updated', handleAvailabilityChanged);
+      socket.off('user_updated', handleBookingChanged);
+      socket.off('review_updated', handleBookingChanged);
       window.removeEventListener('focus', handleFocus);
       clearInterval(pollInterval);
     };

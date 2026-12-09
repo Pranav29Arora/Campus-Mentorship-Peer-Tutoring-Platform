@@ -1,4 +1,5 @@
 const supabase = require('../config/supabase');
+const { emitUserUpdate, emitPlatformActivity } = require('../utils/socketEmitter');
 
 const formatMentor = (m, openSlots = []) => {
   const u = m.users || {};
@@ -281,7 +282,14 @@ const updateMentorProfile = async (mentorId, updateData, requester = null) => {
 
   invalidateMentorsCache();
 
-  return getMentorById(mentorId);
+  const updated = await getMentorById(mentorId);
+  emitUserUpdate('mentor_updated', { mentorId, mentor: updated });
+  emitPlatformActivity('mentor_updated', `Mentor ${updated.name} updated their tutoring profile`, {
+    mentorId,
+    userId: existingMentor.user_id
+  });
+
+  return updated;
 };
 
 module.exports = {

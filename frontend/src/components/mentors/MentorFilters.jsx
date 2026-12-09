@@ -37,17 +37,17 @@ const MentorFilters = ({ filters, onChange, onClear }) => {
   };
 
   return (
-    <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-6">
+    <div className="bg-white p-6 rounded-2xl border-2 border-slate-300 shadow-sm space-y-6">
       
       {/* Header */}
-      <div className="flex justify-between items-center pb-4 border-b border-slate-100">
-        <h3 className="font-sans font-bold text-slate-900 flex items-center gap-2">
-          <Filter className="w-4 h-4 text-brand-600" />
+      <div className="flex justify-between items-center pb-4 border-b border-slate-200">
+        <h3 className="font-serif font-bold text-[#0c1e42] text-lg flex items-center gap-2">
+          <Filter className="w-4 h-4 text-amber-700" />
           Filter Mentors
         </h3>
         <button
           onClick={onClear}
-          className="text-xs font-bold text-slate-500 hover:text-brand-600 flex items-center gap-1.5 transition-colors cursor-pointer"
+          className="text-xs font-extrabold text-slate-700 hover:text-[#0c1e42] flex items-center gap-1.5 transition-colors cursor-pointer"
         >
           <RefreshCw className="w-3.5 h-3.5" />
           Reset Filters
@@ -56,26 +56,26 @@ const MentorFilters = ({ filters, onChange, onClear }) => {
 
       {/* Search Input */}
       <div>
-        <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Search</label>
+        <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-2">Search</label>
         <div className="relative">
           <input
             type="text"
             value={filters.search || ''}
             onChange={handleTextChange}
             placeholder="Search by name, skills, bio..."
-            className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 text-sm text-slate-800 placeholder-slate-400 transition-all"
+            className="w-full pl-10 pr-4 py-2.5 rounded-xl border-2 border-slate-300 bg-white focus:outline-none focus:border-[#0c1e42] focus:ring-2 focus:ring-[#0c1e42]/20 text-sm text-slate-900 font-medium placeholder-slate-500 transition-all"
           />
-          <Search className="absolute left-3.5 top-3 w-4 h-4 text-slate-400" />
+          <Search className="absolute left-3.5 top-3 w-4 h-4 text-slate-600" />
         </div>
       </div>
 
       {/* Department Dropdown */}
       <div>
-        <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Department</label>
+        <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-2">Department</label>
         <select
           value={filters.department || ''}
           onChange={(e) => handleSelectChange('department', e)}
-          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-brand-500 text-sm text-slate-800 transition-all cursor-pointer"
+          className="w-full px-3.5 py-2.5 rounded-xl border-2 border-slate-300 bg-white focus:outline-none focus:border-[#0c1e42] text-sm text-slate-900 font-medium transition-all cursor-pointer"
         >
           <option value="">All Departments</option>
           {DEPARTMENTS.map(dept => (
@@ -86,11 +86,11 @@ const MentorFilters = ({ filters, onChange, onClear }) => {
 
       {/* Subject Filter */}
       <div>
-        <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Subject / Topic</label>
+        <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-2">Subject / Topic</label>
         <select
           value={filters.subject || ''}
           onChange={(e) => handleSelectChange('subject', e)}
-          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-brand-500 text-sm text-slate-800 transition-all cursor-pointer"
+          className="w-full px-3.5 py-2.5 rounded-xl border-2 border-slate-300 bg-white focus:outline-none focus:border-[#0c1e42] text-sm text-slate-900 font-medium transition-all cursor-pointer"
         >
           <option value="">All Subjects</option>
           {SUBJECTS.map(sub => (
@@ -101,11 +101,11 @@ const MentorFilters = ({ filters, onChange, onClear }) => {
 
       {/* Min Rating Dropdown */}
       <div>
-        <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Minimum Rating</label>
+        <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-2">Minimum Rating</label>
         <select
           value={filters.minRating || ''}
           onChange={(e) => handleSelectChange('minRating', e)}
-          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-brand-500 text-sm text-slate-800 transition-all cursor-pointer"
+          className="w-full px-3.5 py-2.5 rounded-xl border-2 border-slate-300 bg-white focus:outline-none focus:border-[#0c1e42] text-sm text-slate-900 font-medium transition-all cursor-pointer"
         >
           <option value="">Any Rating</option>
           <option value="4.0">★ 4.0 & above</option>
