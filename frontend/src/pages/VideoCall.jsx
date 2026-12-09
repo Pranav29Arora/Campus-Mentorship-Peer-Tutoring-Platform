@@ -7,7 +7,7 @@ import CodePadPanel from '../components/video/CodePadPanel';
 import { AuthContext } from '../context/AuthContext';
 import { AppContext } from '../context/AppContext';
 import { storage } from '../utils/storage';
-import { getSignalingServerConfig, getIceServers } from '../utils/webrtcConfig';
+import { getSignalingServerConfig, getIceServers, fetchRuntimeIceServers } from '../utils/webrtcConfig';
 import { 
   Video, VideoOff, Mic, MicOff, MonitorUp, PhoneOff, Users, 
   MessageSquare, Maximize2, Minimize2, Grid, Tv, Send, 
@@ -36,6 +36,8 @@ const VideoCall = () => {
   const [connectionState, setConnectionState] = useState('connecting'); // 'connecting' | 'connected'
   const [cameraPermissionError, setCameraPermissionError] = useState(null);
   const [roomError, setRoomError] = useState(null);
+  const [iceNotice, setIceNotice] = useState(null);
+  const [audioBlocked, setAudioBlocked] = useState(false);
 
   // Media & Layout controls
   const [cameraActive, setCameraActive] = useState(true);
@@ -88,6 +90,8 @@ const VideoCall = () => {
   const mountedVideoElementsRef = useRef(new Set());
   const initSessionIdRef = useRef(0);
   const isTogglingCameraRef = useRef(false);
+  const hasTurnRef = useRef(false);
+  const iceCheckTimerRef = useRef(null);
 
   // Keep activeTabRef synced to avoid stale closures in Socket.io listeners
   useEffect(() => {
@@ -232,6 +236,11 @@ const VideoCall = () => {
     setMicActive(false);
     setScreenShareActive(false);
 
+    if (iceCheckTimerRef.current) {
+      clearTimeout(iceCheckTimerRef.current);
+      iceCheckTimerRef.current = null;
+    }
+
     // 6. Disconnect socket and destroy PeerJS
     if (socketRef.current) {
       try {
@@ -289,13 +298,28 @@ const VideoCall = () => {
   }, [activeTab, chatMessages]);
 
   // Keep video & audio elements in sync whenever streams or view mode change
+  const safePlayMedia = (el, label, onBlocked) => {
+    if (!el) return;
+    const playPromise = el.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch((err) => {
+        if (err?.name === 'AbortError') return; // Benign when srcObject updates or view switches
+        if (err?.name === 'NotAllowedError' && onBlocked) {
+          onBlocked();
+          return;
+        }
+        console.warn(`[${label}] Playback warning:`, err?.message || err);
+      });
+    }
+  };
+
   useEffect(() => {
     if (localVideoRef.current) {
       if (localVideoRef.current.srcObject !== (localStream || null)) {
         localVideoRef.current.srcObject = localStream || null;
       }
       if (localStream) {
-        localVideoRef.current.play().catch(e => console.warn('[Video] Local play warning:', e));
+        safePlayMedia(localVideoRef.current, 'Video');
       }
     }
   }, [localStream, viewMode]);
@@ -306,7 +330,7 @@ const VideoCall = () => {
         remoteVideoRef.current.srcObject = remoteStream || null;
       }
       if (remoteStream) {
-        remoteVideoRef.current.play().catch(e => console.warn('[Video] Remote play warning:', e));
+        safePlayMedia(remoteVideoRef.current, 'Video');
       }
     }
   }, [remoteStream, viewMode]);
@@ -317,7 +341,7 @@ const VideoCall = () => {
         screenVideoRef.current.srcObject = screenStream || null;
       }
       if (screenStream) {
-        screenVideoRef.current.play().catch(e => console.warn('[Video] Screen play warning:', e));
+        safePlayMedia(screenVideoRef.current, 'Video');
       }
     }
   }, [screenStream, viewMode]);
@@ -327,9 +351,7 @@ const VideoCall = () => {
       if (remoteAudioRef.current.srcObject !== remoteStream) {
         remoteAudioRef.current.srcObject = remoteStream;
       }
-      remoteAudioRef.current.play().catch(e => {
-        console.warn('[Audio] Autoplay warning:', e);
-      });
+      safePlayMedia(remoteAudioRef.current, 'Audio', () => setAudioBlocked(true));
     }
   }, [remoteStream]);
 
@@ -416,8 +438,61 @@ const VideoCall = () => {
 
   // Helper to attach an active call's listeners consistently for both incoming and outgoing calls
   const attachCallListeners = useCallback((call, bindRemoteStream) => {
+    if (currentCallRef.current && currentCallRef.current !== call) {
+      try {
+        currentCallRef.current.close();
+      } catch (e) {}
+    }
     currentCallRef.current = call;
     activeRemotePeerIdRef.current = call.peer;
+
+    if (iceCheckTimerRef.current) {
+      clearTimeout(iceCheckTimerRef.current);
+      iceCheckTimerRef.current = null;
+    }
+
+    const pc = call.peerConnection;
+    const handleIceChange = () => {
+      if (!pc) return;
+      const state = pc.iceConnectionState;
+      console.log(`[WebRTC] ICE state: ${state}`);
+      if (state === 'connected' || state === 'completed') {
+        if (iceCheckTimerRef.current) {
+          clearTimeout(iceCheckTimerRef.current);
+          iceCheckTimerRef.current = null;
+        }
+        setIceNotice(null);
+        setConnectionState('connected');
+      } else if (state === 'failed') {
+        setConnectionState('connecting');
+        setIceNotice(
+          hasTurnRef.current
+            ? 'Direct peer media path failed. Click Sync Call to re-negotiate.'
+            : 'Network firewall/NAT blocked direct video & audio. Configure a TURN server on Render so peers on different networks can connect.'
+        );
+      } else if (state === 'disconnected') {
+        setIceNotice('Peer media connection interrupted. Attempting recovery…');
+      }
+    };
+
+    if (pc) {
+      pc.addEventListener('iceconnectionstatechange', handleIceChange);
+      if (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') {
+        handleIceChange();
+      } else {
+        iceCheckTimerRef.current = setTimeout(() => {
+          if (isUnmountedRef.current || currentCallRef.current !== call) return;
+          const st = pc.iceConnectionState;
+          if (st !== 'connected' && st !== 'completed') {
+            setIceNotice(
+              hasTurnRef.current
+                ? 'Media connection is taking longer than expected. Click Sync Call if video/audio has not appeared.'
+                : 'Peers are on different networks and no TURN relay server is configured — direct P2P video/audio may be blocked by NAT/firewall.'
+            );
+          }
+        }, 9000);
+      }
+    }
 
     call.on('stream', (incomingRemoteStream) => {
       bindRemoteStream(incomingRemoteStream);
@@ -425,10 +500,16 @@ const VideoCall = () => {
 
     call.on('close', () => {
       console.log('[WebRTC] Peer call closed');
-      setRemoteStream(null);
-      remoteStreamRef.current = null;
-      activeRemotePeerIdRef.current = null;
-      setConnectionState('connecting');
+      if (currentCallRef.current === call) {
+        if (iceCheckTimerRef.current) {
+          clearTimeout(iceCheckTimerRef.current);
+          iceCheckTimerRef.current = null;
+        }
+        setRemoteStream(null);
+        remoteStreamRef.current = null;
+        activeRemotePeerIdRef.current = null;
+        setConnectionState('connecting');
+      }
     });
 
     call.on('error', (err) => {
@@ -436,10 +517,18 @@ const VideoCall = () => {
     });
   }, []);
 
+  // Deterministic tie-breaker so only one peer initiates a WebRTC call (prevents simultaneous-call glare)
+  const shouldInitiateCall = (myPeerId, remotePeerId) => {
+    if (!myPeerId || !remotePeerId) return false;
+    return String(myPeerId) > String(remotePeerId);
+  };
+
   // 2. Setup WebRTC & Socket.io Signaling with strict ordering
-  const setupWebRTCAndSignaling = (stream) => {
+  const setupWebRTCAndSignaling = async (stream) => {
     const { socketUrl, targetHost, targetPort, isSecure } = getSignalingServerConfig();
-    const iceServers = getIceServers();
+    const { iceServers, hasTurn } = await fetchRuntimeIceServers();
+    if (isUnmountedRef.current) return;
+    hasTurnRef.current = hasTurn;
     const token = storage.getToken();
 
     console.log(`[WebRTC] Connecting signaling socket to: ${socketUrl}`);
@@ -451,7 +540,7 @@ const VideoCall = () => {
     socketRef.current = socket;
     setSocketInstance(socket);
 
-    console.log(`[WebRTC] Initializing PeerJS: host=${targetHost}, port=${targetPort}, secure=${isSecure}, iceServers=${iceServers.length}`);
+    console.log(`[WebRTC] Initializing PeerJS: host=${targetHost}, port=${targetPort}, secure=${isSecure}, iceServers=${iceServers.length}, turnEnabled=${hasTurn}`);
     const peer = new Peer(undefined, {
       host: targetHost,
       port: targetPort,
@@ -464,27 +553,30 @@ const VideoCall = () => {
     });
     peerRef.current = peer;
 
-    // Helper to safely bind incoming stream to state and audio/video elements
+    // Helper to safely bind incoming stream to state (single useEffect owns .play() cleanly)
     const bindRemoteStream = (remoteMediaStream) => {
       if (!remoteMediaStream) return;
+      if (remoteStreamRef.current?.id === remoteMediaStream.id) return;
       console.log('[WebRTC] 5. Stream received from peer! Tracks:', remoteMediaStream.getTracks().map(t => `${t.kind}:${t.enabled}`));
       registerStreamTracks(remoteMediaStream);
       remoteStreamRef.current = remoteMediaStream;
       setRemoteStream(remoteMediaStream);
-      setConnectionState('connected');
-
-      if (remoteAudioRef.current) {
-        remoteAudioRef.current.srcObject = remoteMediaStream;
-        remoteAudioRef.current.play().catch(e => console.warn('[Audio] Autoplay warning:', e));
-      }
-      if (remoteVideoRef.current) {
-        remoteVideoRef.current.srcObject = remoteMediaStream;
-        remoteVideoRef.current.play().catch(e => console.warn('[Video] Play warning:', e));
+      const pcState = currentCallRef.current?.peerConnection?.iceConnectionState;
+      if (!pcState || pcState === 'connected' || pcState === 'completed') {
+        setConnectionState('connected');
       }
     };
 
     const callRemotePeer = (remotePeerId) => {
       if (!remotePeerId || remotePeerId === peer.id) return;
+      if (
+        currentCallRef.current &&
+        currentCallRef.current.peer === remotePeerId &&
+        currentCallRef.current.open &&
+        remoteStreamRef.current
+      ) {
+        return;
+      }
       activeRemotePeerIdRef.current = remotePeerId;
       const currentStream = localStreamRef.current || stream;
       console.log(`[WebRTC] Calling peer ${remotePeerId} with local stream...`);
@@ -506,14 +598,23 @@ const VideoCall = () => {
       console.error('[PeerJS] Peer error:', err);
     });
 
-    // Step c: Register socket.on("user-connected") so existing user calls newcomer
+    // Step c: Deterministic single-initiator signaling on user-connected & room-participants
     socket.on('user-connected', (data) => {
       const remotePeerId = typeof data === 'object' && data !== null ? data.peerId : data;
       console.log('[WebRTC] 3. socket.on("user-connected"): Newcomer peerId =', remotePeerId);
-      callRemotePeer(remotePeerId);
+      activeRemotePeerIdRef.current = remotePeerId;
+      if (shouldInitiateCall(peer.id, remotePeerId)) {
+        callRemotePeer(remotePeerId);
+      } else {
+        // Polite side yields; fallback initiates only if the other peer fails to call within 3.5s
+        setTimeout(() => {
+          if (!isUnmountedRef.current && !currentCallRef.current && !remoteStreamRef.current && peerRef.current?.id) {
+            callRemotePeer(remotePeerId);
+          }
+        }, 3500);
+      }
     });
 
-    // Deterministic fallback: if room already had a peer when we joined and no call started within 1.5s, call them
     socket.on('room-participants', (participants) => {
       if (!Array.isArray(participants) || participants.length === 0) return;
       const remotePeer = participants.find(p => p.peerId && p.peerId !== peer.id);
@@ -521,11 +622,22 @@ const VideoCall = () => {
       if (remotePeer.userName) setPeerName(remotePeer.userName);
       if (remotePeer.handRaised) setPeerHandRaised(true);
       activeRemotePeerIdRef.current = remotePeer.peerId;
-      setTimeout(() => {
-        if (!isUnmountedRef.current && !remoteStreamRef.current && peerRef.current && activeRemotePeerIdRef.current) {
-          callRemotePeer(activeRemotePeerIdRef.current);
-        }
-      }, 1500);
+      if (shouldInitiateCall(peer.id, remotePeer.peerId)) {
+        callRemotePeer(remotePeer.peerId);
+      } else {
+        setTimeout(() => {
+          if (!isUnmountedRef.current && !currentCallRef.current && !remoteStreamRef.current && peerRef.current?.id) {
+            callRemotePeer(remotePeer.peerId);
+          }
+        }, 3500);
+      }
+    });
+
+    socket.on('call-requested', ({ fromPeerId }) => {
+      const targetPeer = fromPeerId || activeRemotePeerIdRef.current;
+      if (targetPeer && shouldInitiateCall(peer.id, targetPeer)) {
+        callRemotePeer(targetPeer);
+      }
     });
 
     socket.on('room-error', ({ message }) => {
@@ -1015,8 +1127,16 @@ const VideoCall = () => {
   }, [screenStream]);
 
   const handleSyncCall = () => {
+    setIceNotice(null);
     if (socketRef.current && peerRef.current) {
       console.log('[WebRTC] Manual sync requested by user');
+      if (activeRemotePeerIdRef.current) {
+        socketRef.current.emit('request-call', {
+          bookingId,
+          fromPeerId: peerRef.current.id,
+          toPeerId: activeRemotePeerIdRef.current
+        });
+      }
       socketRef.current.emit('join-room', {
         roomId: bookingId,
         bookingId,
@@ -1026,6 +1146,14 @@ const VideoCall = () => {
         peerId: peerRef.current.id,
         token: storage.getToken()
       });
+    }
+  };
+
+  const handleEnableAudio = () => {
+    if (remoteAudioRef.current) {
+      remoteAudioRef.current.play()
+        .then(() => setAudioBlocked(false))
+        .catch(() => {});
     }
   };
 
@@ -1066,6 +1194,36 @@ const VideoCall = () => {
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 text-xs font-semibold border border-amber-500/30 transition-all"
             >
               <RefreshCw className="w-3.5 h-3.5" /> Retry
+            </button>
+          </div>
+        )}
+
+        {/* Network ICE / TURN Diagnostic & Audio Autoplay Banners */}
+        {iceNotice && (
+          <div className="glass-panel p-4 rounded-2xl border border-amber-500/40 bg-slate-900 flex items-center justify-between gap-3 mb-4">
+            <div className="flex items-center gap-3">
+              <AlertTriangle className="w-5 h-5 text-amber-400 flex-shrink-0" />
+              <p className="text-xs sm:text-sm font-semibold text-amber-200">{iceNotice}</p>
+            </div>
+            <button
+              onClick={handleSyncCall}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold hover:bg-amber-400 flex-shrink-0"
+            >
+              <RefreshCw className="w-3.5 h-3.5" /> Sync Call
+            </button>
+          </div>
+        )}
+
+        {audioBlocked && (
+          <div className="glass-panel p-3.5 rounded-2xl border border-emerald-500/40 bg-slate-900 flex items-center justify-between gap-3 mb-4">
+            <p className="text-xs sm:text-sm font-semibold text-emerald-300">
+              Browser paused remote audio autoplay. Click Enable Audio to hear {peerName}.
+            </p>
+            <button
+              onClick={handleEnableAudio}
+              className="px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold flex-shrink-0"
+            >
+              Enable Audio
             </button>
           </div>
         )}

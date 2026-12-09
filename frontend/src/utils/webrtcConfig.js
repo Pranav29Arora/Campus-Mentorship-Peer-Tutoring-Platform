@@ -105,3 +105,45 @@ export const getIceServers = () => {
 
   return servers;
 };
+
+/**
+ * Fetches dynamic ICE/TURN servers from the backend `/api/webrtc/ice-servers`
+ * endpoint at call startup so Render runtime environment variables (including
+ * Metered TURN credentials) apply without requiring a Vite rebuild.
+ */
+export const fetchRuntimeIceServers = async () => {
+  const localServers = getIceServers();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 2500);
+
+  try {
+    const resp = await fetch(`${getApiBaseUrl()}/webrtc/ice-servers`, {
+      signal: controller.signal
+    });
+    if (!resp.ok) {
+      throw new Error(`HTTP ${resp.status}`);
+    }
+    const payload = await resp.json();
+    const runtimeList = Array.isArray(payload?.iceServers) ? payload.iceServers : [];
+    const merged = [...runtimeList];
+    localServers.forEach(ls => {
+      const key = JSON.stringify(ls.urls);
+      if (!merged.some(existing => JSON.stringify(existing.urls) === key)) {
+        merged.push(ls);
+      }
+    });
+    const hasTurn = merged.some(s => {
+      const urls = Array.isArray(s.urls) ? s.urls : [s.urls];
+      return urls.some(u => typeof u === 'string' && (u.startsWith('turn:') || u.startsWith('turns:')));
+    });
+    return { iceServers: merged.length ? merged : localServers, hasTurn };
+  } catch {
+    const hasTurn = localServers.some(s => {
+      const urls = Array.isArray(s.urls) ? s.urls : [s.urls];
+      return urls.some(u => typeof u === 'string' && (u.startsWith('turn:') || u.startsWith('turns:')));
+    });
+    return { iceServers: localServers, hasTurn };
+  } finally {
+    clearTimeout(timer);
+  }
+};

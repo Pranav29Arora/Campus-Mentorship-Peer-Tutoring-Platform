@@ -13,6 +13,7 @@ const availabilityRoutes = require('./routes/availabilityRoutes');
 const reviewRoutes = require('./routes/reviewRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 const notificationRoutes = require('./routes/notificationRoutes');
+const webrtcRoutes = require('./routes/webrtcRoutes');
 
 const compression = require('compression');
 
@@ -48,6 +49,7 @@ app.use('/api/availability', availabilityRoutes);
 app.use('/api/reviews', reviewRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/notifications', notificationRoutes);
+app.use('/api/webrtc', webrtcRoutes);
 
 // Return JSON 404 for unknown API endpoints
 app.use('/api', (req, res) => {
