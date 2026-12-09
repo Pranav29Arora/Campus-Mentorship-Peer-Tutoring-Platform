@@ -47,10 +47,13 @@ const RecentActivity = ({ bookings, role }) => {
   const activeLogs = getActivities();
 
   return (
-    <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm space-y-4">
-      <h3 className="font-sans font-bold text-slate-900 text-base">Recent Activities</h3>
+    <div className="bg-white p-6 rounded-2xl border-2 border-slate-300 shadow-sm space-y-4">
+      <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+        <h3 className="font-serif font-bold text-[#0c1e42] text-lg">Academic Activity Log</h3>
+        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-700">Timeline</span>
+      </div>
       
-      <div className="relative border-l border-slate-200 pl-4 space-y-5 ml-2">
+      <div className="relative border-l-2 border-slate-300 pl-4 space-y-5 ml-2">
         {activeLogs.map((log) => {
           const Icon = log.icon;
           return (
@@ -61,8 +64,8 @@ const RecentActivity = ({ bookings, role }) => {
               </span>
               
               <div className="text-left min-w-0">
-                <p className="text-xs text-slate-700 font-sans font-medium leading-relaxed">{log.message}</p>
-                <span className="text-[10px] text-slate-400 font-semibold block mt-1">{log.time}</span>
+                <p className="text-xs text-slate-800 font-sans font-semibold leading-relaxed">{log.message}</p>
+                <span className="text-[11px] text-slate-600 font-bold block mt-1">{log.time}</span>
               </div>
             </div>
           );

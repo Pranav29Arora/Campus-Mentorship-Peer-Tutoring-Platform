@@ -30,10 +30,19 @@ export default {
           bg: '#0b0f19',
           card: '#161d30',
           border: '#242f4c'
+        },
+        academic: {
+          parchment: '#edf1f7',
+          cream: '#e2e8f0',
+          navy: '#0c1e42',
+          oxford: '#132a63',
+          gold: '#b45309',
+          forest: '#047857'
         }
       },
       fontFamily: {
-        sans: ['Outfit', 'Inter', 'sans-serif'],
+        sans: ['Plus Jakarta Sans', 'Inter', 'sans-serif'],
+        serif: ['"Source Serif 4"', 'Georgia', 'serif'],
       },
       backgroundImage: {
         'gradient-radial': 'radial-gradient(var(--tw-gradient-stops))',

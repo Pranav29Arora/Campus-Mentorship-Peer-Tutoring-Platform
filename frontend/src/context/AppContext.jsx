@@ -5,6 +5,7 @@ import { bookingService } from '../services/bookingService';
 import { availabilityService } from '../services/availabilityService';
 import { reviewService } from '../services/reviewService';
 import { notificationService } from '../services/notificationService';
+import { getAppSocket } from '../services/socket';
 
 export const AppContext = createContext(null);
 
@@ -17,19 +18,82 @@ export const AppProvider = ({ children }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
-  // Load notifications and bookings when user state changes
+  // Sync helper function
+  const refreshAllUserData = async () => {
+    if (!user?.id) return;
+    try {
+      const promises = [
+        bookingService.getBookings(user.id, user.role).catch(() => []),
+        notificationService.getNotifications(user.id).catch(() => [])
+      ];
+
+      if (user.role === 'mentor') {
+        promises.push(availabilityService.getAvailableSlots(user.mentorId || user.id).catch(() => []));
+      }
+
+      const results = await Promise.all(promises);
+      if (results[0]) setBookings(results[0]);
+      if (results[1]) setNotifications(results[1]);
+      if (user.role === 'mentor' && results[2]) setAvailability(results[2]);
+    } catch (e) {
+      console.warn('[Realtime Sync] Error refreshing user data:', e);
+    }
+  };
+
+  // Real-time socket coordination & auto-refresh
   useEffect(() => {
-    if (user) {
-      fetchBookings();
-      fetchNotifications();
-    } else {
+    if (!user?.id) {
       setBookings([]);
       setNotifications([]);
+      setAvailability([]);
+      return;
     }
-  }, [user]);
 
-  const fetchMentors = async (filters = {}) => {
-    setLoading(true);
+    // Initial load
+    refreshAllUserData();
+
+    // 1. Socket.io Real-time Event Listeners
+    const socket = getAppSocket();
+
+    const handleBookingChanged = (data) => {
+      console.log('[Realtime] Received booking_updated event:', data);
+      refreshAllUserData();
+    };
+
+    const handleAvailabilityChanged = (data) => {
+      console.log('[Realtime] Received availability_updated event:', data);
+      refreshAllUserData();
+    };
+
+    socket.on('booking_updated', handleBookingChanged);
+    socket.on('availability_updated', handleAvailabilityChanged);
+    socket.on('user_updated', handleBookingChanged);
+    socket.on('review_updated', handleBookingChanged);
+
+    // 2. Window Focus Auto-Sync (e.g. user returns from email or another tab)
+    const handleFocus = () => {
+      console.log('[Realtime] Tab focused, auto-syncing bookings & availability');
+      refreshAllUserData();
+    };
+    window.addEventListener('focus', handleFocus);
+
+    // 3. Fallback Heartbeat / Polling every 5 seconds to ensure instant UI freshness
+    const pollInterval = setInterval(() => {
+      refreshAllUserData();
+    }, 5000);
+
+    return () => {
+      socket.off('booking_updated', handleBookingChanged);
+      socket.off('availability_updated', handleAvailabilityChanged);
+      socket.off('user_updated', handleBookingChanged);
+      socket.off('review_updated', handleBookingChanged);
+      window.removeEventListener('focus', handleFocus);
+      clearInterval(pollInterval);
+    };
+  }, [user?.id, user?.role, user?.mentorId]);
+
+  const fetchMentors = async (filters = {}, { silent = false } = {}) => {
+    if (!silent) setLoading(true);
     setError(null);
     try {
       const data = await mentorService.getMentors(filters);
@@ -37,7 +101,7 @@ export const AppProvider = ({ children }) => {
     } catch (err) {
       setError(err.message || 'Failed to fetch mentors list.');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
@@ -105,6 +169,21 @@ export const AppProvider = ({ children }) => {
     }
   };
 
+  const deleteBooking = async (bookingId) => {
+    if (!user) return;
+    setLoading(true);
+    try {
+      await bookingService.deleteBooking(bookingId, user.id, user.role);
+      setBookings(prev => prev.filter(b => b.id !== bookingId));
+    } catch (err) {
+      const errorMsg = err.response?.data?.message || err.message || 'Failed to delete booking.';
+      setError(errorMsg);
+      throw new Error(errorMsg);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const fetchAvailability = async (mentorId) => {
     try {
       const slots = await availabilityService.getAvailableSlots(mentorId);
@@ -120,12 +199,13 @@ export const AppProvider = ({ children }) => {
     if (!user || user.role !== 'mentor') return;
     setLoading(true);
     try {
-      const newSlot = await availabilityService.createSlot(user.mentorId, slotData);
+      const newSlot = await availabilityService.createSlot(user.mentorId || user.id, slotData);
       setAvailability(prev => [...prev, newSlot]);
       return newSlot;
     } catch (err) {
-      setError(err.message || 'Failed to add availability slot.');
-      throw err;
+      const errorMsg = err.response?.data?.message || err.message || 'Failed to add availability slot.';
+      setError(errorMsg);
+      throw new Error(errorMsg);
     } finally {
       setLoading(false);
     }
@@ -135,11 +215,12 @@ export const AppProvider = ({ children }) => {
     if (!user || user.role !== 'mentor') return;
     setLoading(true);
     try {
-      await availabilityService.deleteSlot(slotId, user.mentorId);
+      await availabilityService.deleteSlot(slotId, user.mentorId || user.id);
       setAvailability(prev => prev.filter(s => s.id !== slotId));
     } catch (err) {
-      setError(err.message || 'Failed to delete slot.');
-      throw err;
+      const errorMsg = err.response?.data?.message || err.message || 'Failed to delete slot.';
+      setError(errorMsg);
+      throw new Error(errorMsg);
     } finally {
       setLoading(false);
     }
@@ -185,6 +266,7 @@ export const AppProvider = ({ children }) => {
       createBooking,
       cancelBooking,
       completeBooking,
+      deleteBooking,
       fetchAvailability,
       addAvailabilitySlot,
       deleteAvailabilitySlot,

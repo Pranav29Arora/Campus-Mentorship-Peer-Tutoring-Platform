@@ -5,12 +5,14 @@ const USE_MOCK = import.meta.env.VITE_USE_MOCK_DATA === 'true';
 
 export const authService = {
   login: async (email, password) => {
+    const cleanEmail = (email || '').trim().toLowerCase();
+
     if (USE_MOCK) {
       // Simulate API lag
       await new Promise(resolve => setTimeout(resolve, 500));
 
       const users = storage.getUsers();
-      const user = users.find(u => u.email.toLowerCase() === email.toLowerCase());
+      const user = users.find(u => (u.email || '').trim().toLowerCase() === cleanEmail);
 
       if (!user) {
         throw new Error('Invalid email or password.');
@@ -20,11 +22,12 @@ export const authService = {
         throw new Error('Your account has been suspended by the administrator.');
       }
 
-      // Check passwords: simple comparison for mock demo accounts
-      const isValid = (email === 'student@campusconnect.com' && password === 'student123') ||
-                      (email === 'mentor@campusconnect.com' && password === 'mentor123') ||
-                      (email === 'admin@campusconnect.com' && password === 'admin123') ||
-                      (password === 'password123'); // fallback default for other generated mocks
+      // Check passwords: user's registered password, demo accounts, or mock fallback
+      const isValid = (user.password && user.password === password) ||
+                      (cleanEmail === 'student@campusconnect.com' && password === 'student123') ||
+                      (cleanEmail === 'mentor@campusconnect.com' && password === 'mentor123') ||
+                      (cleanEmail === 'admin@campusconnect.com' && password === 'admin123') ||
+                      (!user.password && password === 'password123');
 
       if (!isValid) {
         throw new Error('Invalid email or password.');
@@ -39,7 +42,8 @@ export const authService = {
       }
 
       const token = `mock-token-${user.role}`;
-      const authData = { ...user, mentorId };
+      const { password: _removed, ...safeUser } = user;
+      const authData = { ...safeUser, mentorId };
 
       storage.setCurrentUser(authData);
       storage.setToken(token);
@@ -47,19 +51,23 @@ export const authService = {
       return { user: authData, token };
     } else {
       // Call Express REST endpoint
-      const response = await apiClient.post('/auth/login', { email, password });
+      const response = await apiClient.post('/auth/login', { email: cleanEmail, password });
       if (response.data && response.data.success) {
         const { user, token } = response.data.data;
         storage.setCurrentUser(user);
         storage.setToken(token);
         return { user, token };
       }
-      throw new Error(response.data.message || 'Login failed.');
+      throw new Error(response.data?.message || 'Login failed.');
     }
   },
 
   register: async (userData) => {
-    if (!userData.rollNumber || !userData.rollNumber.trim()) {
+    const cleanEmail = (userData.email || '').trim().toLowerCase();
+    const cleanName = (userData.name || '').trim();
+    const cleanRoll = (userData.rollNumber || '').trim().toUpperCase();
+
+    if (!cleanRoll) {
       throw new Error('University Roll Number is mandatory to register.');
     }
 
@@ -67,12 +75,12 @@ export const authService = {
       await new Promise(resolve => setTimeout(resolve, 500));
       const users = storage.getUsers();
 
-      const exists = users.some(u => u.email.toLowerCase() === userData.email.toLowerCase());
+      const exists = users.some(u => (u.email || '').trim().toLowerCase() === cleanEmail);
       if (exists) {
         throw new Error('An account with this email address already exists.');
       }
 
-      const rollExists = users.some(u => u.rollNumber && u.rollNumber.toLowerCase() === userData.rollNumber.trim().toLowerCase());
+      const rollExists = users.some(u => u.rollNumber && u.rollNumber.trim().toLowerCase() === cleanRoll.toLowerCase());
       if (rollExists) {
         throw new Error('An account with this University Roll Number already exists.');
       }
@@ -80,13 +88,14 @@ export const authService = {
       const newUserId = `user_${Date.now()}`;
       const newUser = {
         id: newUserId,
-        name: userData.name,
-        email: userData.email,
-        rollNumber: userData.rollNumber.trim().toUpperCase(),
+        name: cleanName,
+        email: cleanEmail,
+        rollNumber: cleanRoll,
+        password: userData.password,
         role: userData.role,
         department: userData.department,
         year: parseInt(userData.year) || 1,
-        avatar: `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(userData.name)}`,
+        avatar: `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(cleanName)}`,
         status: 'active',
         createdAt: new Date().toISOString()
       };
@@ -120,27 +129,57 @@ export const authService = {
       }
 
       const token = `mock-token-${newUser.role}`;
-      const authData = { ...newUser, mentorId };
+      const { password: _removed, ...safeUser } = newUser;
+      const authData = { ...safeUser, mentorId };
 
       storage.setCurrentUser(authData);
       storage.setToken(token);
 
       return { user: authData, token };
     } else {
-      const response = await apiClient.post('/auth/register', userData);
+      const response = await apiClient.post('/auth/register', {
+        ...userData,
+        name: cleanName,
+        email: cleanEmail,
+        rollNumber: cleanRoll
+      });
       if (response.data && response.data.success) {
         const { user, token } = response.data.data;
         storage.setCurrentUser(user);
         storage.setToken(token);
         return { user, token };
       }
-      throw new Error(response.data.message || 'Registration failed.');
+      throw new Error(response.data?.message || 'Registration failed.');
     }
   },
 
   logout: async () => {
     storage.clearAuth();
     return true;
+  },
+
+  updateProfile: async (updateData) => {
+    if (USE_MOCK) {
+      const current = storage.getCurrentUser();
+      if (!current) throw new Error('Not authenticated.');
+      const users = storage.getUsers();
+      const idx = users.findIndex(u => u.id === current.id);
+      if (idx !== -1) {
+        users[idx] = { ...users[idx], ...updateData };
+        storage.setUsers(users);
+      }
+      const updated = { ...current, ...updateData };
+      storage.setCurrentUser(updated);
+      return updated;
+    } else {
+      const response = await apiClient.put('/auth/profile', updateData);
+      if (response.data && response.data.success) {
+        const updated = response.data.data;
+        storage.setCurrentUser(updated);
+        return updated;
+      }
+      throw new Error(response.data?.message || 'Failed to update profile.');
+    }
   },
 
   getCurrentUser: () => {

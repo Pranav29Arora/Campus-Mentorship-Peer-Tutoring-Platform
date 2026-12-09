@@ -1,0 +1,27 @@
+services:
+  # Unified Single-Service Full-Stack Deployment (React SPA + Express REST + Socket.io + PeerJS)
+  - type: web
+    name: campusconnect
+    env: node
+    plan: free
+    buildCommand: npm run build
+    startCommand: npm start
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "5001"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: SUPABASE_URL
+        value: https://vxzbrmrnziaplrkbjhxc.supabase.co
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: VITE_USE_MOCK_DATA
+        value: "false"
+      - key: VITE_STUN_SERVER
+        value: stun:stun.l.google.com:19302

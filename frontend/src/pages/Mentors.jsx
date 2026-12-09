@@ -10,6 +10,7 @@ import EmptyState from '../components/common/EmptyState';
 import ErrorMessage from '../components/common/ErrorMessage';
 import { AppContext } from '../context/AppContext';
 import { AuthContext } from '../context/AuthContext';
+import { getAppSocket } from '../services/socket';
 import { GraduationCap, AlertTriangle, Sparkles } from 'lucide-react';
 import Button from '../components/common/Button';
 
@@ -42,9 +43,21 @@ const Mentors = () => {
     });
   }, [searchParams]);
 
-  // Load mentors list when filters change
+  // Load mentors list when filters change & keep synced with live slot/booking updates
   useEffect(() => {
     fetchMentors(filters);
+
+    const socket = getAppSocket();
+    const handleLiveSync = () => {
+      fetchMentors(filters, { silent: true });
+    };
+    socket.on('availability_updated', handleLiveSync);
+    socket.on('booking_updated', handleLiveSync);
+
+    return () => {
+      socket.off('availability_updated', handleLiveSync);
+      socket.off('booking_updated', handleLiveSync);
+    };
   }, [filters]);
 
   const handleFilterChange = (key, value) => {
@@ -73,22 +86,22 @@ const Mentors = () => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-[#0b0f19] text-slate-800 dark:text-slate-100 transition-colors duration-300">
+    <div className="min-h-screen flex flex-col bg-[#edf1f7] dark:bg-[#0b0f19] text-slate-900 dark:text-slate-100 transition-colors duration-300">
       <Navbar />
 
       <div className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10">
-        
+
         {/* Banner Title */}
-        <div className="text-left space-y-2 mb-8">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-50 dark:bg-brand-950/50 border border-brand-200 dark:border-brand-800 text-brand-700 dark:text-brand-300 text-xs font-bold">
-            <Sparkles className="w-3.5 h-3.5 text-brand-600 dark:text-brand-400" />
-            Verified Senior Directory
+        <div className="academic-banner rounded-3xl p-6 sm:p-8 text-left space-y-2 mb-8 text-white">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400 text-slate-950 text-xs font-extrabold">
+            <Sparkles className="w-3.5 h-3.5 text-slate-950" />
+            Verified Senior Academic Directory
           </div>
-          <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-900 dark:text-white font-sans flex items-center gap-3">
+          <h1 className="text-3xl sm:text-4xl font-bold text-white font-serif flex items-center gap-3">
             Discover Campus Mentors
           </h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400 max-w-2xl leading-relaxed">
-            Find and schedule 1-on-1 calls with experienced seniors from your department for course guidance, viva review, and interview prep.
+          <p className="text-sm text-slate-100 font-medium max-w-2xl leading-relaxed">
+            Browse verified senior mentors by department, subject mastery, and live slot availability for 1-on-1 academic tutoring and career preparation.
           </p>
         </div>
 
@@ -100,7 +113,7 @@ const Mentors = () => {
         )}
 
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
-          
+
           {/* Left Column: Filter panel */}
           <div className="lg:col-span-1">
             <MentorFilters

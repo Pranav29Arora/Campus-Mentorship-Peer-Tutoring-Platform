@@ -13,7 +13,9 @@ import ReviewForm from '../components/reviews/ReviewForm';
 import Loader from '../components/common/Loader';
 import ErrorMessage from '../components/common/ErrorMessage';
 import { mentorService } from '../services/mentorService';
-import { Calendar, CheckCircle2, Users, Star, Award, Compass, MessageSquarePlus, Sparkles } from 'lucide-react';
+import { getAppSocket } from '../services/socket';
+import { Link } from 'react-router-dom';
+import { Calendar, CheckCircle2, Users, Star, Compass, MessageSquarePlus, GraduationCap, ArrowRight } from 'lucide-react';
 import Button from '../components/common/Button';
 
 const StudentDashboard = () => {
@@ -27,25 +29,44 @@ const StudentDashboard = () => {
   const [reviewSuccess, setReviewSuccess] = useState(false);
 
   useEffect(() => {
-    setLoading(true);
-    // Fetch 3 popular mentors as recommendation cards
-    mentorService.getMentors({ sortBy: 'rating' })
-      .then(data => setRecommendedMentors(data.slice(0, 3)))
-      .catch(err => console.error(err))
-      .finally(() => setLoading(false));
+    const loadRecommended = (silent = false) => {
+      if (!silent) setLoading(true);
+      mentorService.getMentors({ sortBy: 'rating' })
+        .then(data => setRecommendedMentors(data.slice(0, 3)))
+        .catch(err => console.error(err))
+        .finally(() => {
+          if (!silent) setLoading(false);
+        });
+    };
+
+    loadRecommended(false);
+
+    const socket = getAppSocket();
+    const handleLiveSync = () => loadRecommended(true);
+    socket.on('availability_updated', handleLiveSync);
+    socket.on('booking_updated', handleLiveSync);
+
+    return () => {
+      socket.off('availability_updated', handleLiveSync);
+      socket.off('booking_updated', handleLiveSync);
+    };
   }, []);
 
   // Compute Student statistics
   const upcomingBookings = bookings.filter(b => b.status === 'upcoming');
   const completedBookings = bookings.filter(b => b.status === 'completed');
-  
+
   // Unique mentors connected
   const mentorsConnected = new Set(bookings.map(b => b.mentorId)).size;
 
   // Find bookings that are completed but don't have reviews yet
   const getUnreviewedBookings = () => {
-    const reviews = JSON.parse(localStorage.getItem('cc_reviews') || '[]');
-    return completedBookings.filter(b => !reviews.some(r => r.bookingId === b.id));
+    if (import.meta.env.VITE_USE_MOCK_DATA === 'true') {
+      const reviews = JSON.parse(localStorage.getItem('cc_reviews') || '[]');
+      return completedBookings.filter(b => !reviews.some(r => r.bookingId === b.id));
+    } else {
+      return completedBookings.filter(b => !b.isReviewed);
+    }
   };
 
   const unreviewedList = getUnreviewedBookings();
@@ -73,23 +94,40 @@ const StudentDashboard = () => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-[#0b0f19] text-slate-800 dark:text-slate-100 transition-colors duration-300">
+    <div className="min-h-screen flex flex-col bg-[#edf1f7] dark:bg-[#0b0f19] text-slate-900 dark:text-slate-100 transition-colors duration-300">
       <Navbar />
 
       <div className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10 text-left">
-        
-        {/* Welcome Area */}
-        <div className="mb-8">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-50 dark:bg-brand-950/50 border border-brand-200 dark:border-brand-800 text-brand-700 dark:text-brand-300 text-xs font-bold mb-2">
-            <Sparkles className="w-3.5 h-3.5 text-brand-600 dark:text-brand-400" />
-            Student Workspace
+
+        {/* Classic Academic Student Banner */}
+        <div className="academic-banner rounded-3xl p-6 sm:p-8 mb-8 text-white flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          <div>
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400 text-slate-950 text-xs font-extrabold mb-3 shadow-xs">
+              <GraduationCap className="w-3.5 h-3.5 text-slate-950" />
+              Student Academic Portal • {user?.department || 'Campus'} • Year {user?.year || 1}
+            </div>
+            <h1 className="text-3xl sm:text-4xl font-bold font-serif tracking-tight text-white">Student Dashboard</h1>
+            <p className="text-sm text-slate-100 font-medium mt-1.5 max-w-2xl">
+              Welcome back, <strong className="text-amber-300 font-bold">{user?.name}</strong>. Manage your 1-on-1 tutoring sessions, connect with senior mentors, and track your academic progress.
+            </p>
           </div>
-          <h1 className="text-3xl font-extrabold text-slate-900 dark:text-white font-sans">
-            Welcome back, {user?.name || 'Student'}!
-          </h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Track your tutoring appointments and schedule sessions with seniors.
-          </p>
+          <div className="flex items-center gap-3 flex-wrap">
+            <Link
+              to="/mentors"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-xs shadow-sm transition-all"
+            >
+              <Compass className="w-4 h-4" />
+              Browse Mentors
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+            <Link
+              to="/student/bookings"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/35 font-bold text-xs transition-all"
+            >
+              <Calendar className="w-4 h-4" />
+              My Schedule ({upcomingBookings.length})
+            </Link>
+          </div>
         </div>
 
         {appError && <ErrorMessage message={appError} />}
@@ -124,19 +162,27 @@ const StudentDashboard = () => {
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          
+
           {/* Left Panel: Session trackers & pending feedback */}
           <div className="lg:col-span-2 space-y-8">
-            
+
             {/* Upcoming Session list */}
             <div className="space-y-4">
-              <h3 className="text-lg font-bold text-slate-900 font-sans flex items-center gap-2">
-                <Calendar className="w-5 h-5 text-brand-600" />
-                Upcoming Bookings
-              </h3>
+              <div className="flex items-center justify-between">
+                <h3 className="text-xl font-bold text-[#0c1e42] font-serif flex items-center gap-2">
+                  <Calendar className="w-5 h-5 text-amber-700" />
+                  Upcoming Bookings
+                </h3>
+                <Link to="/student/bookings" className="text-xs font-extrabold text-[#0c1e42] hover:text-amber-700 underline">
+                  View all →
+                </Link>
+              </div>
               {upcomingBookings.length === 0 ? (
-                <div className="bg-white p-8 text-center rounded-3xl border border-slate-200 shadow-sm text-slate-500">
-                  <p className="text-sm font-medium">You have no upcoming tutoring sessions scheduled.</p>
+                <div className="bg-white p-8 text-center rounded-2xl border-2 border-slate-300 shadow-sm text-slate-700 space-y-3">
+                  <p className="text-sm font-semibold">You have no upcoming tutoring sessions scheduled.</p>
+                  <Link to="/mentors">
+                    <Button variant="primary" size="sm" icon={Compass}>Explore Senior Mentors</Button>
+                  </Link>
                 </div>
               ) : (
                 <div className="space-y-4">
@@ -175,10 +221,15 @@ const StudentDashboard = () => {
 
             {/* Recommended Mentors */}
             <div className="space-y-4">
-              <h3 className="text-lg font-bold text-slate-900 font-sans flex items-center gap-2">
-                <Compass className="w-5 h-5 text-brand-600" />
-                Recommended Mentors
-              </h3>
+              <div className="flex items-center justify-between">
+                <h3 className="text-xl font-bold text-[#0c1e42] font-serif flex items-center gap-2">
+                  <Compass className="w-5 h-5 text-amber-700" />
+                  Recommended Mentors
+                </h3>
+                <Link to="/mentors" className="text-xs font-extrabold text-[#0c1e42] hover:text-amber-700 underline">
+                  Full directory →
+                </Link>
+              </div>
               {loading ? (
                 <Loader message="Loading recommendations..." />
               ) : (
@@ -216,9 +267,9 @@ const StudentDashboard = () => {
 
       {/* Review Dialog Modal */}
       {reviewBooking && (
-        <Modal 
-          isOpen={!!reviewBooking} 
-          onClose={() => setReviewBooking(null)} 
+        <Modal
+          isOpen={!!reviewBooking}
+          onClose={() => setReviewBooking(null)}
           title={`Submit Feedback for ${reviewBooking.mentorName}`}
         >
           {reviewSuccess ? (

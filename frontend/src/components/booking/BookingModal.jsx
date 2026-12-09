@@ -6,29 +6,42 @@ import Button from '../common/Button';
 import AvailabilitySlot from './AvailabilitySlot';
 import Loader from '../common/Loader';
 import ErrorMessage from '../common/ErrorMessage';
-import { Calendar, User, Clock, CheckCircle, AlertCircle } from 'lucide-react';
+import { Calendar, User, Clock, CheckCircle, Video } from 'lucide-react';
+import { getAppSocket } from '../../services/socket';
 
-const BookingModal = ({ mentor, isOpen, onClose }) => {
+const BookingModal = ({ mentor, isOpen, onClose, initialSlot = null }) => {
   const navigate = useNavigate();
   const { fetchAvailability, createBooking } = useContext(AppContext);
   const [slots, setSlots] = useState([]);
   const [loading, setLoading] = useState(false);
   const [bookingLoading, setBookingLoading] = useState(false);
   const [error, setError] = useState(null);
-  const [selectedSlot, setSelectedSlot] = useState(null);
+  const [selectedSlot, setSelectedSlot] = useState(initialSlot);
   const [successBooking, setSuccessBooking] = useState(null);
 
+  const mentorId = mentor?.id;
+  const initialSlotId = initialSlot?.id;
+
   useEffect(() => {
-    if (isOpen && mentor) {
-      loadSlots();
-      setSelectedSlot(null);
+    if (isOpen && mentorId) {
+      loadSlots(false);
+      setSelectedSlot(initialSlot);
       setSuccessBooking(null);
       setError(null);
-    }
-  }, [isOpen, mentor]);
 
-  const loadSlots = async () => {
-    setLoading(true);
+      const socket = getAppSocket();
+      const onSlotChange = () => {
+        loadSlots(true);
+      };
+      socket.on('availability_updated', onSlotChange);
+      return () => {
+        socket.off('availability_updated', onSlotChange);
+      };
+    }
+  }, [isOpen, mentorId, initialSlotId]);
+
+  const loadSlots = async (silent = false) => {
+    if (!silent) setLoading(true);
     setError(null);
     try {
       const data = await fetchAvailability(mentor.id);
@@ -36,7 +49,7 @@ const BookingModal = ({ mentor, isOpen, onClose }) => {
     } catch (err) {
       setError('Unable to load availability slots. Please try again.');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
@@ -47,7 +60,7 @@ const BookingModal = ({ mentor, isOpen, onClose }) => {
     try {
       const booking = await createBooking(mentor.id, selectedSlot.id);
       setSuccessBooking(booking);
-      await loadSlots();
+      await loadSlots(true);
     } catch (err) {
       setError(err.message || 'An error occurred during booking.');
     } finally {
@@ -74,9 +87,12 @@ const BookingModal = ({ mentor, isOpen, onClose }) => {
             <CheckCircle className="w-8 h-8" />
           </div>
           <h4 className="text-xl font-extrabold text-slate-900 mb-2">Booking Confirmed!</h4>
-          <p className="text-sm text-slate-600 max-w-sm mx-auto mb-6">
+          <p className="text-sm text-slate-600 max-w-sm mx-auto mb-3">
             Your tutoring session on <strong className="text-slate-900">{successBooking.date}</strong> at <strong className="text-slate-900">{successBooking.startTime}</strong> is scheduled.
           </p>
+          <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold mb-6">
+            <span>✉️ Instant confirmation email sent to both mentor and you</span>
+          </div>
           <div className="bg-slate-50 p-5 rounded-2xl border border-slate-200 text-left max-w-md mx-auto mb-6 text-sm space-y-2">
             <div className="flex items-center gap-2">
               <User className="w-4 h-4 text-brand-600" />
@@ -91,26 +107,39 @@ const BookingModal = ({ mentor, isOpen, onClose }) => {
               <span className="text-slate-700">Time: <strong className="text-slate-900">{successBooking.startTime} - {successBooking.endTime}</strong></span>
             </div>
           </div>
-          <Button 
-            variant="primary" 
-            onClick={() => {
-              onClose();
-              navigate('/student/dashboard');
-            }} 
-            className="px-8 font-bold"
-          >
-            Close & Go to Dashboard
-          </Button>
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+            <Button
+              variant="primary"
+              icon={Video}
+              onClick={() => {
+                onClose();
+                navigate(`/student/video/${successBooking.id}`);
+              }}
+              className="px-6 font-bold w-full sm:w-auto"
+            >
+              Join Session Room
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => {
+                onClose();
+                navigate('/student/bookings');
+              }}
+              className="px-6 font-bold w-full sm:w-auto"
+            >
+              View My Bookings
+            </Button>
+          </div>
         </div>
       ) : (
         <div className="space-y-6">
           {error && <ErrorMessage message={error} />}
 
           {dates.length === 0 ? (
-            <div className="text-center py-8 text-slate-500">
-              <Calendar className="w-10 h-10 mx-auto mb-2 text-slate-400" />
-              <p className="font-semibold text-slate-700">No Open Slots Available</p>
-              <p className="text-xs text-slate-400 mt-1">This mentor hasn't published upcoming open slots yet.</p>
+            <div className="text-center py-8 text-slate-700">
+              <Calendar className="w-10 h-10 mx-auto mb-2 text-slate-600" />
+              <p className="font-bold text-slate-900">No Open Slots Available</p>
+              <p className="text-xs text-slate-700 font-medium mt-1">This mentor hasn't published upcoming open slots yet.</p>
             </div>
           ) : (
             <div className="space-y-6 max-h-96 overflow-y-auto pr-1">

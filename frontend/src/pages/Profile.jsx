@@ -1,10 +1,12 @@
-import React, { useContext, useState, useEffect } from 'react';
+import React, { useContext, useEffect, useState } from 'react';
 import Navbar from '../components/common/Navbar';
 import Footer from '../components/common/Footer';
 import Button from '../components/common/Button';
 import ErrorMessage from '../components/common/ErrorMessage';
 import { AuthContext } from '../context/AuthContext';
-import { User, CheckCircle2, Award, BookOpen, Sparkles } from 'lucide-react';
+import { authService } from '../services/authService';
+import { mentorService } from '../services/mentorService';
+import { CheckCircle2, Award, Sparkles } from 'lucide-react';
 import { DEPARTMENTS, SUBJECTS } from '../components/mentors/MentorFilters';
 
 const Profile = () => {
@@ -15,25 +17,26 @@ const Profile = () => {
   const [year, setYear] = useState(user?.year?.toString() || '1');
   const [bio, setBio] = useState('');
   const [selectedSubjects, setSelectedSubjects] = useState([]);
+  const [saving, setSaving] = useState(false);
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (user) {
-      setName(user.name || '');
-      setEmail(user.email || '');
-      setDepartment(user.department || 'Computer Science');
-      setYear(user.year ? user.year.toString() : '1');
+    if (!user) return;
+    setName(user.name || '');
+    setEmail(user.email || '');
+    setDepartment(user.department || 'Computer Science');
+    setYear(user.year?.toString() || '1');
 
-      // If user is mentor, load bio and subjects from storage profile
-      if (user.role === 'mentor' && user.mentorId) {
-        const mentors = JSON.parse(localStorage.getItem('cc_mentors') || '[]');
-        const mProfile = mentors.find(m => m.id === user.mentorId);
-        if (mProfile) {
-          setBio(mProfile.bio || '');
-          setSelectedSubjects(mProfile.subjects || []);
-        }
-      }
+    if (user.role === 'mentor' && user.mentorId) {
+      mentorService.getMentorById(user.mentorId)
+        .then(mProfile => {
+          if (mProfile) {
+            setBio(mProfile.bio || '');
+            setSelectedSubjects(mProfile.subjects || []);
+          }
+        })
+        .catch(err => console.warn('Could not load mentor profile details:', err.message));
     }
   }, [user]);
 
@@ -43,78 +46,82 @@ const Profile = () => {
     );
   };
 
-  const handleSave = (e) => {
+  const handleSave = async (e) => {
     e.preventDefault();
     setSuccess(false);
     setError('');
 
-    if (!name) {
+    const cleanName = name.trim();
+    if (!cleanName) {
       setError('Name field cannot be left blank.');
       return;
     }
 
+    setSaving(true);
     try {
-      // 1. Update Core User profile
-      updateUserProfile({
-        name,
-        department,
-        year: parseInt(year)
-      });
+      const parsedYear = parseInt(year, 10) || 1;
 
-      // 2. If mentor, sync mentor profile in localStorage
-      if (user.role === 'mentor' && user.mentorId) {
-        const mentors = JSON.parse(localStorage.getItem('cc_mentors') || '[]');
-        const idx = mentors.findIndex(m => m.id === user.mentorId);
-        if (idx !== -1) {
-          mentors[idx] = {
-            ...mentors[idx],
-            name,
-            department,
-            year: parseInt(year),
-            bio,
-            subjects: selectedSubjects
-          };
-          localStorage.setItem('cc_mentors', JSON.stringify(mentors));
-        }
+      if (user?.role === 'mentor' && user?.mentorId) {
+        const updatedMentor = await mentorService.updateMentorProfile(user.mentorId, {
+          name: cleanName,
+          department,
+          year: parsedYear,
+          bio,
+          subjects: selectedSubjects
+        });
+        updateUserProfile({
+          name: updatedMentor.name || cleanName,
+          department: updatedMentor.department || department,
+          year: updatedMentor.year || parsedYear
+        });
+      } else {
+        const updatedUser = await authService.updateProfile({
+          name: cleanName,
+          department,
+          year: parsedYear
+        });
+        updateUserProfile(updatedUser);
       }
 
       setSuccess(true);
-      setTimeout(() => setSuccess(false), 2000);
+      setTimeout(() => setSuccess(false), 2500);
     } catch (err) {
-      setError('Failed to update profile details.');
+      setError(err.message || 'Failed to update profile details.');
+    } finally {
+      setSaving(false);
     }
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-[#0b0f19] text-slate-800 dark:text-slate-100 transition-colors duration-300">
+    <div className="min-h-screen flex flex-col bg-[#edf1f7] dark:bg-[#0b0f19] text-slate-900 dark:text-slate-100 transition-colors duration-300">
       <Navbar />
 
       <div className="flex-1 max-w-3xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10 text-left">
         
         {/* Header */}
-        <div className="mb-8">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-50 dark:bg-brand-950/50 border border-brand-200 dark:border-brand-800 text-brand-700 dark:text-brand-300 text-xs font-bold mb-2">
-            <Sparkles className="w-3.5 h-3.5 text-brand-600 dark:text-brand-400" />
-            Account Settings
+        <div className="academic-banner rounded-3xl p-6 sm:p-7 mb-8 text-white">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400 text-slate-950 text-xs font-extrabold mb-2">
+            <Sparkles className="w-3.5 h-3.5 text-slate-950" />
+            Academic Profile & Credentials
           </div>
-          <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-900 dark:text-white font-sans flex items-center gap-3">
+          <h1 className="text-3xl sm:text-4xl font-bold text-white font-serif flex items-center gap-3">
             Edit Profile Details
           </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Keep your academic year, department, and contact information up-to-date.
+          <p className="text-sm text-slate-100 font-medium mt-1">
+            Keep your department, academic standing, and mentoring bio accurate for peers.
           </p>
         </div>
 
         {error && <ErrorMessage message={error} />}
 
         {success && (
-          <div className="p-4 mb-6 rounded-2xl border border-emerald-200 bg-emerald-50 text-emerald-700 font-bold text-sm flex items-center gap-2 shadow-sm animate-bounce">
-            <CheckCircle2 className="w-5 h-5 text-emerald-600" />
+          <div className="p-4 mb-6 rounded-2xl border-2 border-emerald-400 bg-emerald-100 text-emerald-950 font-extrabold text-sm flex items-center gap-2 shadow-sm">
+            <CheckCircle2 className="w-5 h-5 text-emerald-800" />
             Profile updated successfully.
           </div>
         )}
 
-        <div className="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200 shadow-sm">
+        <div className="bg-white p-6 sm:p-8 rounded-2xl border-2 border-slate-300 shadow-sm">
           <form onSubmit={handleSave} className="space-y-6">
             
             {/* Avatar & Email */}
@@ -134,7 +141,7 @@ const Profile = () => {
                     </span>
                   )}
                 </div>
-                <p className="text-xs text-slate-400 font-medium mt-0.5">{email} (Email cannot be changed)</p>
+                <p className="text-xs text-slate-700 font-semibold mt-0.5">{email} (Email cannot be changed)</p>
               </div>
             </div>
 
@@ -237,6 +244,7 @@ const Profile = () => {
             <Button
               type="submit"
               variant="primary"
+              loading={saving}
               className="w-full py-3 font-bold shadow-md shadow-brand-500/25"
             >
               Save Profile Changes

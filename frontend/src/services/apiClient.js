@@ -1,8 +1,9 @@
 import axios from 'axios';
 import { storage } from '../utils/storage';
+import { getApiBaseUrl } from '../utils/webrtcConfig';
 
 const apiClient = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api',
+  baseURL: getApiBaseUrl(),
   headers: {
     'Content-Type': 'application/json'
   }
@@ -18,6 +19,18 @@ apiClient.interceptors.request.use(
     return config;
   },
   (error) => {
+    return Promise.reject(error);
+  }
+);
+
+// Response interceptor to surface backend error messages cleanly
+apiClient.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const serverMessage = error.response?.data?.message;
+    if (serverMessage) {
+      return Promise.reject(new Error(serverMessage));
+    }
     return Promise.reject(error);
   }
 );

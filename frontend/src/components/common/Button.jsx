@@ -15,12 +15,12 @@ const Button = ({
   const baseStyle = "inline-flex items-center justify-center font-semibold rounded-xl transition-all duration-200 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 cursor-pointer";
   
   const variants = {
-    primary: "bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-700 hover:to-indigo-700 text-white shadow-md shadow-indigo-500/25 hover:shadow-lg hover:shadow-indigo-500/35 hover:-translate-y-0.5",
-    secondary: "bg-slate-100 hover:bg-slate-200/90 text-slate-800 border border-slate-200/80 hover:border-slate-300 shadow-sm",
-    danger: "bg-rose-600 hover:bg-rose-700 text-white shadow-md shadow-rose-600/20 hover:-translate-y-0.5",
-    outline: "border border-slate-300 hover:border-brand-500 hover:bg-brand-50/60 text-slate-700 hover:text-brand-600 shadow-sm",
-    glass: "glass-panel text-slate-800 hover:bg-white hover:border-brand-400/50 shadow-sm hover:shadow-md hover:-translate-y-0.5",
-    ghost: "text-slate-600 hover:text-brand-600 hover:bg-slate-100"
+    primary: "bg-gradient-to-r from-[#0c1e42] to-[#1e3a8a] hover:from-[#07142e] hover:to-[#172554] text-white shadow-md shadow-slate-900/20 hover:shadow-lg hover:-translate-y-0.5 border border-[#0c1e42]",
+    secondary: "bg-slate-200 hover:bg-slate-300 text-slate-900 border border-slate-300 shadow-sm",
+    danger: "bg-rose-700 hover:bg-rose-800 text-white shadow-md shadow-rose-700/20 hover:-translate-y-0.5",
+    outline: "border-2 border-slate-300 bg-white hover:border-[#0c1e42] hover:bg-slate-50 text-slate-800 hover:text-[#0c1e42] shadow-sm",
+    glass: "glass-panel text-slate-900 hover:bg-white hover:border-[#1e3a8a] shadow-sm hover:shadow-md hover:-translate-y-0.5",
+    ghost: "text-slate-700 hover:text-[#0c1e42] hover:bg-slate-100"
   };
 
   const sizes = {

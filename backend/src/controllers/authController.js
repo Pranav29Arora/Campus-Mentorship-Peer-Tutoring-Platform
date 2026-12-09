@@ -3,30 +3,32 @@ const validators = require('../utils/validators');
 
 const login = async (req, res, next) => {
   try {
-    const { email, password } = req.body;
+    const cleanEmail = (req.body.email || '').trim();
+    const { password } = req.body;
 
-    if (!email || !password) {
+    if (!cleanEmail || !password) {
       return res.status(400).json({
         success: false,
         message: 'Please provide both email and password.'
       });
     }
 
-    if (!validators.isValidEmail(email)) {
+    if (!validators.isValidEmail(cleanEmail)) {
       return res.status(400).json({
         success: false,
         message: 'Please provide a valid email address.'
       });
     }
 
-    const data = await authService.login({ email, password });
+    const data = await authService.login({ email: cleanEmail, password });
     res.status(200).json({
       success: true,
       message: 'Login successful.',
       data
     });
   } catch (error) {
-    res.status(400).json({
+    const status = error.statusCode || 400;
+    res.status(status).json({
       success: false,
       message: error.message || 'Authentication failed.'
     });
@@ -35,23 +37,33 @@ const login = async (req, res, next) => {
 
 const register = async (req, res, next) => {
   try {
-    const { name, email, password, role, department, year, rollNumber } = req.body;
+    const cleanName = (req.body.name || '').trim();
+    const cleanEmail = (req.body.email || '').trim();
+    const cleanRoll = (req.body.rollNumber || '').trim();
+    const { password, role } = req.body;
 
-    if (!name || !email || !password || !role) {
+    if (!cleanName || !cleanEmail || !password || !role) {
       return res.status(400).json({
         success: false,
         message: 'Please provide all required registration fields.'
       });
     }
 
-    if (!rollNumber || !rollNumber.trim()) {
+    if (!['student', 'mentor'].includes(role)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Role must be either student or mentor.'
+      });
+    }
+
+    if (!cleanRoll) {
       return res.status(400).json({
         success: false,
         message: 'University Roll Number is mandatory to register.'
       });
     }
 
-    if (!validators.isValidEmail(email)) {
+    if (!validators.isValidEmail(cleanEmail)) {
       return res.status(400).json({
         success: false,
         message: 'Please enter a valid email address.'
@@ -65,21 +77,57 @@ const register = async (req, res, next) => {
       });
     }
 
-    const data = await authService.register(req.body);
+    const data = await authService.register({
+      ...req.body,
+      name: cleanName,
+      email: cleanEmail,
+      rollNumber: cleanRoll
+    });
     res.status(201).json({
       success: true,
       message: 'Registration successful.',
       data
     });
   } catch (error) {
-    res.status(400).json({
+    const status = error.statusCode || 400;
+    res.status(status).json({
       success: false,
       message: error.message || 'Registration failed.'
     });
   }
 };
 
+const updateProfile = async (req, res, next) => {
+  try {
+    const cleanName = req.body.name !== undefined ? String(req.body.name).trim() : undefined;
+    if (cleanName !== undefined && !cleanName) {
+      return res.status(400).json({
+        success: false,
+        message: 'Name field cannot be left blank.'
+      });
+    }
+
+    const updatedUser = await authService.updateProfile(req.user.id, {
+      ...req.body,
+      ...(cleanName !== undefined ? { name: cleanName } : {})
+    });
+
+    res.status(200).json({
+      success: true,
+      message: 'Profile updated successfully.',
+      data: updatedUser
+    });
+  } catch (error) {
+    const status = error.statusCode || 400;
+    res.status(status).json({
+      success: false,
+      message: error.message || 'Failed to update profile.'
+    });
+  }
+};
+
 module.exports = {
   login,
-  register
+  register,
+  updateProfile
 };

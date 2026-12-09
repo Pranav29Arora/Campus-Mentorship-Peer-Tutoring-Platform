@@ -13,11 +13,23 @@ const KEYS = {
   REVIEWS: 'cc_reviews',
   NOTIFICATIONS: 'cc_notifications',
   CURRENT_USER: 'cc_current_user',
-  TOKEN: 'cc_auth_token'
+  TOKEN: 'cc_auth_token',
+  VERSION: 'cc_storage_v2'
 };
 
-// Initialize localStorage with mock data if not already set
+// Initialize localStorage with mock data only if mock data mode is explicitly enabled
 export const initStorage = () => {
+  if (import.meta.env.VITE_USE_MOCK_DATA !== 'true') return;
+
+  const currentVersion = localStorage.getItem(KEYS.VERSION);
+  if (currentVersion !== 'v2') {
+    localStorage.setItem(KEYS.AVAILABILITY, JSON.stringify(mockAvailability));
+    localStorage.setItem(KEYS.BOOKINGS, JSON.stringify(mockBookings));
+    localStorage.setItem(KEYS.REVIEWS, JSON.stringify(mockReviews));
+    localStorage.setItem(KEYS.NOTIFICATIONS, JSON.stringify(mockNotifications));
+    localStorage.setItem(KEYS.VERSION, 'v2');
+  }
+
   if (!localStorage.getItem(KEYS.USERS)) {
     localStorage.setItem(KEYS.USERS, JSON.stringify(mockUsers));
   }
@@ -38,7 +50,7 @@ export const initStorage = () => {
   }
 };
 
-// Run initialization immediately
+// Run initialization
 initStorage();
 
 export const storage = {
@@ -60,14 +72,14 @@ export const storage = {
   getNotifications: () => JSON.parse(localStorage.getItem(KEYS.NOTIFICATIONS) || '[]'),
   setNotifications: (data) => localStorage.setItem(KEYS.NOTIFICATIONS, JSON.stringify(data)),
 
-  getCurrentUser: () => JSON.parse(localStorage.getItem(KEYS.CURRENT_USER) || 'null'),
-  setCurrentUser: (data) => localStorage.setItem(KEYS.CURRENT_USER, JSON.stringify(data)),
+  getCurrentUser: () => JSON.parse(sessionStorage.getItem(KEYS.CURRENT_USER) || 'null'),
+  setCurrentUser: (data) => sessionStorage.setItem(KEYS.CURRENT_USER, JSON.stringify(data)),
 
-  getToken: () => localStorage.getItem(KEYS.TOKEN) || 'null',
-  setToken: (token) => localStorage.setItem(KEYS.TOKEN, token),
+  getToken: () => sessionStorage.getItem(KEYS.TOKEN) || 'null',
+  setToken: (token) => sessionStorage.setItem(KEYS.TOKEN, token),
   
   clearAuth: () => {
-    localStorage.removeItem(KEYS.CURRENT_USER);
-    localStorage.removeItem(KEYS.TOKEN);
+    sessionStorage.removeItem(KEYS.CURRENT_USER);
+    sessionStorage.removeItem(KEYS.TOKEN);
   }
 };

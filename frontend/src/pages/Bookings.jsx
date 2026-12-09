@@ -7,12 +7,12 @@ import UpcomingSession from '../components/dashboard/UpcomingSession';
 import Button from '../components/common/Button';
 import { AuthContext } from '../context/AuthContext';
 import { AppContext } from '../context/AppContext';
-import { Calendar, Clock, Video, CheckCircle2, XCircle, Award, Sparkles } from 'lucide-react';
+import { Calendar, Clock, Video, CheckCircle2, XCircle, Award, Sparkles, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 const Bookings = () => {
   const { user } = useContext(AuthContext);
-  const { bookings, cancelBooking, completeBooking, loading, error } = useContext(AppContext);
+  const { bookings, cancelBooking, completeBooking, deleteBooking, loading, error } = useContext(AppContext);
   const [activeTab, setActiveTab] = useState('upcoming');
 
   const filteredBookings = bookings.filter(b => {
@@ -40,37 +40,47 @@ const Bookings = () => {
     }
   };
 
+  const handleDeleteBooking = async (bookingId) => {
+    if (window.confirm('Are you sure you want to delete this session?')) {
+      try {
+        await deleteBooking(bookingId);
+      } catch (err) {
+        alert(err.message || 'Failed to delete session.');
+      }
+    }
+  };
+
   const tabClass = (tab) => 
-    `flex-1 text-center py-3.5 text-sm font-bold transition-all duration-200 border-b-2 cursor-pointer ${
+    `flex-1 text-center py-3.5 text-sm font-extrabold transition-all duration-200 border-b-2 cursor-pointer ${
       activeTab === tab
-        ? 'border-brand-600 text-brand-600 bg-white'
-        : 'border-slate-200 text-slate-500 hover:text-slate-800 bg-slate-50/50'
+        ? 'border-[#0c1e42] text-white bg-[#0c1e42]'
+        : 'border-transparent text-slate-700 hover:text-[#0c1e42] bg-slate-100'
     }`;
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-[#0b0f19] text-slate-800 dark:text-slate-100 transition-colors duration-300">
+    <div className="min-h-screen flex flex-col bg-[#edf1f7] dark:bg-[#0b0f19] text-slate-900 dark:text-slate-100 transition-colors duration-300">
       <Navbar />
 
       <div className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10 text-left">
         
         {/* Header */}
-        <div className="mb-8">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-50 dark:bg-brand-950/50 border border-brand-200 dark:border-brand-800 text-brand-700 dark:text-brand-300 text-xs font-bold mb-2">
-            <Sparkles className="w-3.5 h-3.5 text-brand-600 dark:text-brand-400" />
-            Active Schedule
+        <div className="academic-banner rounded-3xl p-6 sm:p-7 mb-8 text-white">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400 text-slate-950 text-xs font-extrabold mb-2">
+            <Sparkles className="w-3.5 h-3.5 text-slate-950" />
+            Academic Schedule & History
           </div>
-          <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-900 dark:text-white font-sans flex items-center gap-3">
+          <h1 className="text-3xl sm:text-4xl font-bold text-white font-serif flex items-center gap-3">
             Your Bookings Calendar
           </h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Track scheduled 1-to-1 video mentoring sessions and completed tutoring history.
+          <p className="text-sm text-slate-100 font-medium mt-1">
+            Track scheduled 1-to-1 video mentoring sessions, enter active study rooms, and review completed session records.
           </p>
         </div>
 
         {error && <ErrorMessage message={error} />}
 
         {/* Tabs */}
-        <div className="flex w-full mb-6 rounded-2xl overflow-hidden border border-slate-200 shadow-xs">
+        <div className="flex w-full mb-6 rounded-2xl overflow-hidden border-2 border-slate-300 shadow-xs">
           <button onClick={() => setActiveTab('upcoming')} className={tabClass('upcoming')}>
             Upcoming Sessions ({bookings.filter(b => b.status === 'upcoming').length})
           </button>
@@ -103,10 +113,10 @@ const Bookings = () => {
               return (
                 <div 
                   key={b.id} 
-                  className={`bg-white p-6 rounded-3xl border transition-all duration-200 shadow-sm ${
+                  className={`bg-white p-6 rounded-2xl border-2 transition-all duration-200 shadow-sm ${
                     isUpcoming 
-                      ? 'border-brand-200 hover:shadow-md' 
-                      : 'border-slate-200 opacity-90'
+                      ? 'border-slate-300 border-l-4 border-l-[#0c1e42] hover:shadow-md' 
+                      : 'border-slate-300'
                   }`}
                 >
                   <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
@@ -140,7 +150,7 @@ const Bookings = () => {
                             {role === 'student' ? b.mentorName : b.studentName || 'Junior Student'}
                           </strong>
                         </p>
-                        <div className="flex items-center gap-4 text-xs text-slate-500 font-medium flex-wrap pt-0.5">
+                        <div className="flex items-center gap-4 text-xs text-slate-700 font-semibold flex-wrap pt-0.5">
                           <span className="flex items-center gap-1.5">
                             <Calendar className="w-3.5 h-3.5 text-brand-600" />
                             {b.date}
@@ -154,7 +164,7 @@ const Bookings = () => {
                     </div>
 
                     {/* Action buttons */}
-                    <div className="flex gap-2 self-stretch sm:self-center">
+                    <div className="flex items-center gap-2 self-stretch sm:self-center flex-wrap sm:flex-nowrap">
                       {isUpcoming && (
                         <>
                           <Link to={`/${role}/video/${b.id}`} className="flex-1 sm:flex-initial">
@@ -191,6 +201,14 @@ const Bookings = () => {
                           Reviewed or ready to review on Dashboard
                         </span>
                       )}
+
+                      <button
+                        onClick={() => handleDeleteBooking(b.id)}
+                        className="p-2 rounded-xl border border-slate-300 text-slate-700 hover:text-rose-700 hover:bg-rose-50 hover:border-rose-300 transition-all cursor-pointer"
+                        title="Delete session"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
                     </div>
 
                   </div>
