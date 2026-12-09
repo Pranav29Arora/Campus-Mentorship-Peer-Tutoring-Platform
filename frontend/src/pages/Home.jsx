@@ -477,7 +477,12 @@ const Home = () => {
                         alt={mentor.name}
                         className="w-12 h-12 rounded-2xl object-cover border-2 border-slate-300 group-hover:scale-105 transition-transform"
                       />
-                      <span className="absolute -bottom-1 -right-1 w-3 h-3 bg-emerald-600 rounded-full border-2 border-white" />
+                      <span
+                        className={`absolute -bottom-1 -right-1 w-3 h-3 rounded-full border-2 border-white ${
+                          (mentor.openSlotsCount || 0) > 0 ? 'bg-emerald-600' : 'bg-slate-400'
+                        }`}
+                        title={(mentor.openSlotsCount || 0) > 0 ? 'Available for booking' : 'No open slots right now'}
+                      />
                     </div>
                     <div>
                       <h4 className="text-base font-bold font-serif text-[#0c1e42] dark:text-white group-hover:text-brand-700 dark:group-hover:text-brand-400 transition-colors">

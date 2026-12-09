@@ -46,6 +46,11 @@ const BookingModal = ({ mentor, isOpen, onClose, initialSlot = null }) => {
     try {
       const data = await fetchAvailability(mentor.id);
       setSlots(data);
+      setSelectedSlot(prev => {
+        if (!prev) return null;
+        const fresh = data.find(s => s.id === prev.id);
+        return fresh && fresh.status === 'available' ? fresh : null;
+      });
     } catch (err) {
       setError('Unable to load availability slots. Please try again.');
     } finally {
@@ -75,6 +80,7 @@ const BookingModal = ({ mentor, isOpen, onClose, initialSlot = null }) => {
     return acc;
   }, {});
 
+  const openSlotsCount = slots.filter(s => s.status === 'available').length;
   const dates = Object.keys(groupedSlots).sort();
 
   return (
@@ -167,7 +173,9 @@ const BookingModal = ({ mentor, isOpen, onClose, initialSlot = null }) => {
           {dates.length > 0 && (
             <div className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row justify-between items-center gap-3">
               <div className="text-xs text-slate-500 font-medium">
-                {selectedSlot ? (
+                {openSlotsCount === 0 ? (
+                  <span className="text-amber-700 font-semibold">No open slots available right now</span>
+                ) : selectedSlot ? (
                   <span>Selected: <strong className="text-brand-600 font-bold">{selectedSlot.date} ({selectedSlot.startTime} - {selectedSlot.endTime})</strong></span>
                 ) : (
                   <span>Please select an available slot above</span>

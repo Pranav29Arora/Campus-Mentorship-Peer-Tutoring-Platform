@@ -378,7 +378,11 @@ const deleteBooking = async (userId, role, bookingId) => {
       date,
       start_time,
       status,
-      mentor:mentor_id (user_id)
+      student:student_id (name),
+      mentor:mentor_id (
+        user_id,
+        users:user_id (name)
+      )
     `)
     .eq('id', bookingId)
     .maybeSingle();
@@ -414,7 +418,7 @@ const deleteBooking = async (userId, role, bookingId) => {
       .eq('id', bookingId);
   }
 
-  // If this was an upcoming session, revert availability slot back to 'available'
+  // If this was an upcoming session, revert availability slot back to 'available' and notify the other party
   if (booking.status === 'upcoming') {
     await supabase
       .from('availability')
@@ -422,6 +426,20 @@ const deleteBooking = async (userId, role, bookingId) => {
       .eq('mentor_id', booking.mentor_id)
       .eq('date', booking.date)
       .eq('start_time', booking.start_time);
+
+    if (role === 'student' && booking.mentor?.user_id) {
+      await notificationService.createNotification(booking.mentor.user_id, {
+        title: 'Session Cancelled By Student',
+        message: `${booking.student?.name || 'A student'} cancelled the session on ${booking.date} at ${booking.start_time}.`,
+        type: 'booking_cancelled'
+      });
+    } else if (booking.student_id) {
+      await notificationService.createNotification(booking.student_id, {
+        title: 'Session Cancelled By Mentor',
+        message: `${booking.mentor?.users?.name || 'Your mentor'} cancelled the session on ${booking.date} at ${booking.start_time}.`,
+        type: 'booking_cancelled'
+      });
+    }
 
     emitAvailabilityUpdate('freed', { mentorId: booking.mentor_id, date: booking.date, startTime: booking.start_time });
   }

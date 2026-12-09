@@ -29,30 +29,90 @@ const getAvailableSlots = async (mentorId) => {
     .from('availability')
     .select('*')
     .eq('mentor_id', targetMentorId)
-    .order('date', { ascending: true })
-    .order('start_time', { ascending: true });
+    .order('date', { ascending: true });
 
   if (error) {
     throw new Error(`Failed to fetch availability slots: ${error.message}`);
   }
 
-  return (data || []).map(formatSlot);
+  return (data || [])
+    .map(formatSlot)
+    .sort((a, b) => {
+      const dateCmp = String(a.date).localeCompare(String(b.date));
+      if (dateCmp !== 0) return dateCmp;
+      const aMin = parseTimeToMinutes(a.startTime) ?? 0;
+      const bMin = parseTimeToMinutes(b.startTime) ?? 0;
+      return aMin - bMin;
+    });
+};
+
+const parseTimeToMinutes = (timeStr) => {
+  if (!timeStr || typeof timeStr !== 'string') return null;
+  const trimmed = timeStr.trim();
+
+  // Handle "hh:mm AM/PM"
+  const ampmMatch = trimmed.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+  if (ampmMatch) {
+    let hours = parseInt(ampmMatch[1], 10);
+    const minutes = parseInt(ampmMatch[2], 10);
+    const period = ampmMatch[3].toUpperCase();
+    if (hours < 1 || hours > 12 || minutes < 0 || minutes > 59) return null;
+    if (period === 'AM' && hours === 12) hours = 0;
+    if (period === 'PM' && hours !== 12) hours += 12;
+    return hours * 60 + minutes;
+  }
+
+  // Handle 24-hour "HH:MM"
+  const milMatch = trimmed.match(/^(\d{1,2}):(\d{2})$/);
+  if (milMatch) {
+    const hours = parseInt(milMatch[1], 10);
+    const minutes = parseInt(milMatch[2], 10);
+    if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return null;
+    return hours * 60 + minutes;
+  }
+
+  return null;
 };
 
 const createSlot = async (mentorId, slotData) => {
   const { date, startTime, endTime, subject } = slotData;
 
-  // Overlap validation
-  const { data: existingSlots } = await supabase
-    .from('availability')
-    .select('id')
-    .eq('mentor_id', mentorId)
-    .eq('date', date)
-    .eq('start_time', startTime)
-    .maybeSingle();
+  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(String(date).trim())) {
+    throw new Error('Please provide a valid date in YYYY-MM-DD format.');
+  }
 
-  if (existingSlots) {
-    throw new Error('An availability slot already exists for this date and start time.');
+  const todayStr = new Date().toISOString().split('T')[0];
+  if (date < todayStr) {
+    throw new Error('Availability date cannot be in the past.');
+  }
+
+  const newStartMin = parseTimeToMinutes(startTime);
+  const newEndMin = parseTimeToMinutes(endTime);
+  if (newStartMin === null || newEndMin === null) {
+    throw new Error('Please provide valid start and end times.');
+  }
+  if (newEndMin <= newStartMin) {
+    throw new Error('End time must be after start time.');
+  }
+
+  // Overlap validation across all existing slots on the same mentor & date
+  const { data: sameDaySlots } = await supabase
+    .from('availability')
+    .select('id, start_time, end_time')
+    .eq('mentor_id', mentorId)
+    .eq('date', date);
+
+  const hasOverlap = (sameDaySlots || []).some(existing => {
+    const exStart = parseTimeToMinutes(existing.start_time);
+    const exEnd = parseTimeToMinutes(existing.end_time);
+    if (exStart === null || exEnd === null) {
+      return existing.start_time === startTime;
+    }
+    return exStart < newEndMin && exEnd > newStartMin;
+  });
+
+  if (hasOverlap) {
+    throw new Error('This time range overlaps with an existing availability slot on the selected date.');
   }
 
   const suffix = Math.random().toString(36).slice(2, 6);

@@ -27,6 +27,7 @@ const StudentDashboard = () => {
   const [bookingMentor, setBookingMentor] = useState(null);
   const [reviewLoading, setReviewLoading] = useState(false);
   const [reviewSuccess, setReviewSuccess] = useState(false);
+  const [reviewError, setReviewError] = useState('');
 
   useEffect(() => {
     const loadRecommended = (silent = false) => {
@@ -73,12 +74,14 @@ const StudentDashboard = () => {
 
   const handleOpenReview = (booking) => {
     setReviewSuccess(false);
+    setReviewError('');
     setReviewBooking(booking);
   };
 
   const handleReviewSubmit = async (rating, comment) => {
     if (!reviewBooking) return;
     setReviewLoading(true);
+    setReviewError('');
     try {
       await submitReview(reviewBooking.id, rating, comment);
       setReviewSuccess(true);
@@ -87,7 +90,7 @@ const StudentDashboard = () => {
         setReviewSuccess(false);
       }, 1500);
     } catch (err) {
-      console.error(err);
+      setReviewError(err.message || 'Failed to submit review.');
     } finally {
       setReviewLoading(false);
     }
@@ -280,6 +283,7 @@ const StudentDashboard = () => {
             <ReviewForm
               mentorName={reviewBooking.mentorName}
               loading={reviewLoading}
+              error={reviewError}
               onSubmit={handleReviewSubmit}
             />
           )}

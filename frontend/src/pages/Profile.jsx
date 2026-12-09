@@ -148,8 +148,10 @@ const Profile = () => {
             {/* Form Fields */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Full Name</label>
+                <label htmlFor="profile-name" className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Full Name</label>
                 <input
+                  id="profile-name"
+                  name="name"
                   type="text"
                   required
                   value={name}
@@ -158,8 +160,10 @@ const Profile = () => {
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">University Roll Number</label>
+                <label htmlFor="profile-rollNumber" className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">University Roll Number</label>
                 <input
+                  id="profile-rollNumber"
+                  name="rollNumber"
                   type="text"
                   disabled
                   value={user?.rollNumber || 'N/A'}
@@ -170,8 +174,10 @@ const Profile = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Department</label>
+                <label htmlFor="profile-department" className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Department</label>
                 <select
+                  id="profile-department"
+                  name="department"
                   value={department}
                   onChange={(e) => setDepartment(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-brand-500 text-sm font-semibold text-slate-800 cursor-pointer"
@@ -182,8 +188,10 @@ const Profile = () => {
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Academic Year</label>
+                <label htmlFor="profile-year" className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Academic Year</label>
                 <select
+                  id="profile-year"
+                  name="year"
                   value={year}
                   onChange={(e) => setYear(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-brand-500 text-sm font-semibold text-slate-800 cursor-pointer"
@@ -205,8 +213,10 @@ const Profile = () => {
                 </h4>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Short Bio</label>
+                  <label htmlFor="profile-bio" className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Short Bio</label>
                   <textarea
+                    id="profile-bio"
+                    name="bio"
                     rows={3}
                     value={bio}
                     onChange={(e) => setBio(e.target.value)}

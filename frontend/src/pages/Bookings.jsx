@@ -5,15 +5,58 @@ import Loader from '../components/common/Loader';
 import ErrorMessage from '../components/common/ErrorMessage';
 import UpcomingSession from '../components/dashboard/UpcomingSession';
 import Button from '../components/common/Button';
+import Modal from '../components/common/Modal';
+import ReviewForm from '../components/reviews/ReviewForm';
 import { AuthContext } from '../context/AuthContext';
 import { AppContext } from '../context/AppContext';
-import { Calendar, Clock, Video, CheckCircle2, XCircle, Award, Sparkles, Trash2 } from 'lucide-react';
+import { Calendar, Clock, Video, CheckCircle2, XCircle, Award, Sparkles, Trash2, Star } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 const Bookings = () => {
   const { user } = useContext(AuthContext);
-  const { bookings, cancelBooking, completeBooking, deleteBooking, loading, error } = useContext(AppContext);
+  const { bookings, cancelBooking, completeBooking, deleteBooking, submitReview, loading, error } = useContext(AppContext);
   const [activeTab, setActiveTab] = useState('upcoming');
+  const [reviewBooking, setReviewBooking] = useState(null);
+  const [reviewLoading, setReviewLoading] = useState(false);
+  const [reviewSuccess, setReviewSuccess] = useState(false);
+  const [reviewError, setReviewError] = useState('');
+
+  const isBookingReviewed = (b) => {
+    if (b.isReviewed) return true;
+    if (import.meta.env.VITE_USE_MOCK_DATA === 'true') {
+      try {
+        const reviews = JSON.parse(localStorage.getItem('cc_reviews') || '[]');
+        return reviews.some(r => r.bookingId === b.id);
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  };
+
+  const handleOpenReview = (booking) => {
+    setReviewSuccess(false);
+    setReviewError('');
+    setReviewBooking(booking);
+  };
+
+  const handleReviewSubmit = async (rating, comment) => {
+    if (!reviewBooking) return;
+    setReviewLoading(true);
+    setReviewError('');
+    try {
+      await submitReview(reviewBooking.id, rating, comment);
+      setReviewSuccess(true);
+      setTimeout(() => {
+        setReviewBooking(null);
+        setReviewSuccess(false);
+      }, 1400);
+    } catch (err) {
+      setReviewError(err.message || 'Failed to submit review.');
+    } finally {
+      setReviewLoading(false);
+    }
+  };
 
   const filteredBookings = bookings.filter(b => {
     if (activeTab === 'upcoming') {
@@ -183,26 +226,51 @@ const Bookings = () => {
                               Cancel
                             </Button>
                           ) : (
-                            <Button 
-                              variant="outline" 
-                              size="sm" 
-                              onClick={() => handleComplete(b.id)}
-                              icon={CheckCircle2}
-                              className="font-semibold text-emerald-700 border-emerald-200 hover:bg-emerald-50"
-                            >
-                              Mark Completed
-                            </Button>
+                            <>
+                              <Button 
+                                variant="outline" 
+                                size="sm" 
+                                onClick={() => handleComplete(b.id)}
+                                icon={CheckCircle2}
+                                className="font-semibold text-emerald-700 border-emerald-200 hover:bg-emerald-50"
+                              >
+                                Mark Completed
+                              </Button>
+                              <Button 
+                                variant="outline" 
+                                size="sm" 
+                                onClick={() => handleCancel(b.id)}
+                                className="font-semibold text-rose-600 border-rose-200 hover:bg-rose-50"
+                              >
+                                Cancel
+                              </Button>
+                            </>
                           )}
                         </>
                       )}
                       
                       {isCompleted && role === 'student' && (
-                        <span className="text-xs text-slate-500 italic font-medium px-2 py-1">
-                          Reviewed or ready to review on Dashboard
-                        </span>
+                        isBookingReviewed(b) ? (
+                          <span className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg font-bold px-2.5 py-1 flex items-center gap-1">
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            Reviewed
+                          </span>
+                        ) : (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            icon={Star}
+                            onClick={() => handleOpenReview(b)}
+                            className="font-semibold text-amber-700 border-amber-300 hover:bg-amber-50"
+                          >
+                            Leave Review
+                          </Button>
+                        )
                       )}
 
                       <button
+                        type="button"
+                        aria-label="Delete session"
                         onClick={() => handleDeleteBooking(b.id)}
                         className="p-2 rounded-xl border border-slate-300 text-slate-700 hover:text-rose-700 hover:bg-rose-50 hover:border-rose-300 transition-all cursor-pointer"
                         title="Delete session"
@@ -219,6 +287,27 @@ const Bookings = () => {
         )}
 
       </div>
+
+      {reviewBooking && (
+        <Modal
+          isOpen={!!reviewBooking}
+          onClose={() => setReviewBooking(null)}
+          title={`Submit Feedback for ${reviewBooking.mentorName}`}
+        >
+          {reviewSuccess ? (
+            <div className="text-center py-6 text-emerald-600 font-bold text-sm animate-pulse">
+              Review submitted successfully! Thank you.
+            </div>
+          ) : (
+            <ReviewForm
+              mentorName={reviewBooking.mentorName}
+              loading={reviewLoading}
+              error={reviewError}
+              onSubmit={handleReviewSubmit}
+            />
+          )}
+        </Modal>
+      )}
 
       <Footer />
     </div>

@@ -10,9 +10,26 @@ import { getAppSocket } from '../services/socket';
 import { SUBJECTS } from '../components/mentors/MentorFilters';
 import { Calendar, Clock, Trash2, CheckCircle2, Lock, PlusCircle, Sparkles } from 'lucide-react';
 
+const parseTimeToMinutes = (timeStr) => {
+  const match = String(timeStr || '').trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+  if (!match) return null;
+  let hours = parseInt(match[1], 10);
+  const minutes = parseInt(match[2], 10);
+  const period = match[3].toUpperCase();
+  if (period === 'AM' && hours === 12) hours = 0;
+  if (period === 'PM' && hours !== 12) hours += 12;
+  return hours * 60 + minutes;
+};
+
 const Availability = () => {
   const { user } = useContext(AuthContext);
   const { availability, fetchAvailability, addAvailabilitySlot, deleteAvailabilitySlot, loading, error, clearError } = useContext(AppContext);
+
+  const times = [
+    '09:00 AM', '10:00 AM', '11:00 AM', '12:00 PM', '01:00 PM',
+    '02:00 PM', '03:00 PM', '04:00 PM', '05:00 PM', '06:00 PM',
+    '07:00 PM', '08:00 PM', '09:00 PM', '10:00 PM'
+  ];
 
   const todayStr = new Date().toISOString().split('T')[0];
   const [date, setDate] = useState(todayStr);
@@ -41,11 +58,28 @@ const Availability = () => {
     }
   }, [user]);
 
+  const handleStartTimeChange = (newStart) => {
+    setStartTime(newStart);
+    const startMin = parseTimeToMinutes(newStart);
+    const endMin = parseTimeToMinutes(endTime);
+    if (startMin !== null && (endMin === null || endMin <= startMin)) {
+      const nextValid = times.find(t => parseTimeToMinutes(t) > startMin);
+      if (nextValid) setEndTime(nextValid);
+    }
+  };
+
   const handleAddSlot = async (e) => {
     e.preventDefault();
     setFormError('');
     if (!date || !startTime || !endTime || !subject) {
       setFormError('Please fill in all form details.');
+      return;
+    }
+
+    const startMin = parseTimeToMinutes(startTime);
+    const endMin = parseTimeToMinutes(endTime);
+    if (startMin === null || endMin === null || endMin <= startMin) {
+      setFormError('End time must be after start time.');
       return;
     }
 
@@ -57,8 +91,6 @@ const Availability = () => {
         endTime,
         subject
       });
-      // Reset form
-      setDate('');
     } catch (err) {
       setFormError(err.response?.data?.message || err.message || 'Failed to create availability slot.');
     } finally {
@@ -79,11 +111,7 @@ const Availability = () => {
     }
   };
 
-  const times = [
-    '09:00 AM', '10:00 AM', '11:00 AM', '12:00 PM', '01:00 PM',
-    '02:00 PM', '03:00 PM', '04:00 PM', '05:00 PM', '06:00 PM',
-    '07:00 PM', '08:00 PM', '09:00 PM'
-  ];
+  const startMinSelected = parseTimeToMinutes(startTime) ?? 0;
 
   return (
     <div className="min-h-screen flex flex-col bg-[#edf1f7] dark:bg-[#0b0f19] text-slate-900 dark:text-slate-100 transition-colors duration-300">
@@ -119,8 +147,10 @@ const Availability = () => {
 
               <form onSubmit={handleAddSlot} className="space-y-4">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Date</label>
+                  <label htmlFor="availability-date" className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Date</label>
                   <input
+                    id="availability-date"
+                    name="date"
                     type="date"
                     required
                     min={todayStr}
@@ -132,30 +162,40 @@ const Availability = () => {
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Start Time</label>
+                    <label htmlFor="availability-startTime" className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Start Time</label>
                     <select
+                      id="availability-startTime"
+                      name="startTime"
                       value={startTime}
-                      onChange={(e) => setStartTime(e.target.value)}
+                      onChange={(e) => handleStartTimeChange(e.target.value)}
                       className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-brand-500 text-xs font-bold text-slate-800 cursor-pointer"
                     >
-                      {times.map(t => <option key={t} value={t}>{t}</option>)}
+                      {times.slice(0, -1).map(t => <option key={t} value={t}>{t}</option>)}
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">End Time</label>
+                    <label htmlFor="availability-endTime" className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">End Time</label>
                     <select
+                      id="availability-endTime"
+                      name="endTime"
                       value={endTime}
                       onChange={(e) => setEndTime(e.target.value)}
                       className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-brand-500 text-xs font-bold text-slate-800 cursor-pointer"
                     >
-                      {times.map(t => <option key={t} value={t}>{t}</option>)}
+                      {times.map(t => (
+                        <option key={t} value={t} disabled={(parseTimeToMinutes(t) ?? 0) <= startMinSelected}>
+                          {t}
+                        </option>
+                      ))}
                     </select>
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Subject Topic</label>
+                  <label htmlFor="availability-subject" className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Subject Topic</label>
                   <select
+                    id="availability-subject"
+                    name="subject"
                     value={subject}
                     onChange={(e) => setSubject(e.target.value)}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-brand-500 text-sm font-semibold text-slate-800 cursor-pointer"
@@ -215,6 +255,8 @@ const Availability = () => {
                           </span>
                         )}
                         <button
+                          type="button"
+                          aria-label={isBooked ? 'Delete booked slot and session' : 'Delete slot'}
                           onClick={() => handleDeleteSlot(slot.id, isBooked)}
                           className="p-2 rounded-xl border border-slate-300 text-slate-700 hover:text-rose-700 hover:bg-rose-50 hover:border-rose-300 transition-all cursor-pointer"
                           title={isBooked ? "Delete booked slot & session" : "Delete slot"}

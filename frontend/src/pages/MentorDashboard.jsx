@@ -12,6 +12,22 @@ import { Calendar, Clock, Users, Star, Award, PlusCircle, UserCheck, BookOpen } 
 import { Link } from 'react-router-dom';
 import { mentorService } from '../services/mentorService';
 
+const parseTimeToMinutes = (timeStr) => {
+  const s = String(timeStr || '').trim();
+  const ampm = s.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+  if (ampm) {
+    let h = parseInt(ampm[1], 10);
+    const m = parseInt(ampm[2], 10);
+    const p = ampm[3].toUpperCase();
+    if (p === 'AM' && h === 12) h = 0;
+    if (p === 'PM' && h !== 12) h += 12;
+    return h * 60 + m;
+  }
+  const mil = s.match(/^(\d{1,2}):(\d{2})$/);
+  if (mil) return parseInt(mil[1], 10) * 60 + parseInt(mil[2], 10);
+  return 0;
+};
+
 const MentorDashboard = () => {
   const { user } = useContext(AuthContext);
   const { bookings, availability, fetchAvailability } = useContext(AppContext);
@@ -33,7 +49,7 @@ const MentorDashboard = () => {
       // Fetch availability slots
       fetchAvailability(user.mentorId);
     }
-  }, [user, bookings]);
+  }, [user?.id, user?.mentorId, bookings.length]);
 
   // Compute Mentor statistics
   const mentorBookings = bookings.filter(b => b.mentorId === user?.mentorId);
@@ -58,18 +74,20 @@ const MentorDashboard = () => {
   // Combine real booked sessions and unbooked slots
   const allScheduled = [...mentorBookings.filter(b => b.status === 'upcoming'), ...unbookedPseudoBookings];
 
-  // Sort by date and startTime
-  allScheduled.sort((a, b) => {
+  // Sort chronologically by date and startTime
+  const compareSchedule = (a, b) => {
     const dateDiff = new Date(a.date) - new Date(b.date);
     if (dateDiff !== 0) return dateDiff;
-    return a.startTime.localeCompare(b.startTime);
-  });
+    return parseTimeToMinutes(a.startTime) - parseTimeToMinutes(b.startTime);
+  };
+
+  allScheduled.sort(compareSchedule);
 
   const upcomingBooked = mentorBookings
     .filter(b => b.status === 'upcoming')
-    .sort((a, b) => new Date(a.date) - new Date(b.date) || a.startTime.localeCompare(b.startTime));
+    .sort(compareSchedule);
 
-  const upcomingBookings = allScheduled;
+  const upcomingBookings = upcomingBooked;
 
   // Unique students connected
   const totalStudents = new Set(mentorBookings.map(b => b.studentId).filter(Boolean)).size;

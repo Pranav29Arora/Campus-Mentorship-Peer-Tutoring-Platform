@@ -165,6 +165,9 @@ const Navbar = () => {
                 {/* Notification Bell */}
                 <div className="relative">
                   <button
+                    type="button"
+                    aria-label="Notifications"
+                    aria-expanded={notifDropdownOpen}
                     onClick={() => {
                       setNotifDropdownOpen(!notifDropdownOpen);
                       setProfileDropdownOpen(false);
@@ -315,6 +318,9 @@ const Navbar = () => {
             {user && (
               <div className="relative">
                 <button
+                  type="button"
+                  aria-label="Notifications"
+                  aria-expanded={notifDropdownOpen}
                   onClick={() => {
                     setNotifDropdownOpen(!notifDropdownOpen);
                     setMobileMenuOpen(false);
@@ -380,6 +386,9 @@ const Navbar = () => {
             )}
 
             <button
+              type="button"
+              aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              aria-expanded={mobileMenuOpen}
               onClick={() => {
                 setMobileMenuOpen(!mobileMenuOpen);
                 setNotifDropdownOpen(false);

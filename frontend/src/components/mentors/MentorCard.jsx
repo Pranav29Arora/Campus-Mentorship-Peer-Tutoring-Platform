@@ -21,7 +21,12 @@ const MentorCard = ({ mentor, onBook }) => {
               alt={mentor.name}
               className="w-14 h-14 rounded-2xl border-2 border-slate-300 dark:border-brand-900 object-cover shadow-xs group-hover:scale-105 transition-transform duration-300"
             />
-            <span className="absolute -bottom-1 -right-1 bg-emerald-600 w-3.5 h-3.5 rounded-full border-2 border-white dark:border-slate-900" title="Available for booking" />
+            <span
+              className={`absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full border-2 border-white dark:border-slate-900 ${
+                openCount > 0 ? 'bg-emerald-600' : 'bg-slate-400'
+              }`}
+              title={openCount > 0 ? 'Available for booking' : 'No open slots right now'}
+            />
           </div>
           <div className="min-w-0 flex-1">
             <h3 className="font-serif font-bold text-lg text-[#0c1e42] dark:text-slate-100 truncate group-hover:text-brand-700 dark:group-hover:text-brand-400 transition-colors">

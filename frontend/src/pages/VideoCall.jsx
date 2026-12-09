@@ -61,6 +61,7 @@ const VideoCall = () => {
   const [showReactionPicker, setShowReactionPicker] = useState(false);
   const [floatingReactions, setFloatingReactions] = useState([]);
   const [sessionSeconds, setSessionSeconds] = useState(0);
+  const [peerPresent, setPeerPresent] = useState(false);
 
   // In-call Chat state
   const [chatMessages, setChatMessages] = useState([
@@ -602,6 +603,7 @@ const VideoCall = () => {
     socket.on('user-connected', (data) => {
       const remotePeerId = typeof data === 'object' && data !== null ? data.peerId : data;
       console.log('[WebRTC] 3. socket.on("user-connected"): Newcomer peerId =', remotePeerId);
+      setPeerPresent(true);
       activeRemotePeerIdRef.current = remotePeerId;
       if (shouldInitiateCall(peer.id, remotePeerId)) {
         callRemotePeer(remotePeerId);
@@ -619,6 +621,7 @@ const VideoCall = () => {
       if (!Array.isArray(participants) || participants.length === 0) return;
       const remotePeer = participants.find(p => p.peerId && p.peerId !== peer.id);
       if (!remotePeer) return;
+      setPeerPresent(true);
       if (remotePeer.userName) setPeerName(remotePeer.userName);
       if (remotePeer.handRaised) setPeerHandRaised(true);
       activeRemotePeerIdRef.current = remotePeer.peerId;
@@ -641,6 +644,7 @@ const VideoCall = () => {
     });
 
     socket.on('room-error', ({ message }) => {
+      stopAllTracks();
       setRoomError(message || 'You are not authorized to access this tutoring room.');
     });
 
@@ -721,6 +725,7 @@ const VideoCall = () => {
 
     socket.on('user-disconnected', () => {
       console.log('[Signaling] Remote peer disconnected from room');
+      setPeerPresent(false);
       setConnectionState('connecting');
       setRemoteStream(null);
       remoteStreamRef.current = null;
@@ -1338,6 +1343,7 @@ const VideoCall = () => {
                       bookingId={bookingId}
                       initialCode={codePadState.code}
                       initialLanguage={codePadState.language}
+                      onStateChange={setCodePadState}
                     />
                   )}
                 </div>
@@ -1631,11 +1637,13 @@ const VideoCall = () => {
                   ) : (
                     <>
                       <Users className="w-4 h-4 text-indigo-400" />
-                      Participants ({connectionState === 'connected' ? 2 : 1})
+                      Participants ({connectionState === 'connected' || peerPresent ? 2 : 1})
                     </>
                   )}
                 </h3>
                 <button
+                  type="button"
+                  aria-label="Close side drawer"
                   onClick={() => setActiveTab(null)}
                   className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
                 >
@@ -1710,6 +1718,8 @@ const VideoCall = () => {
                       <Paperclip className="w-4 h-4" />
                     </button>
                     <input
+                      aria-label="Chat message"
+                      name="chatMessage"
                       type="text"
                       value={newMessage}
                       onChange={(e) => setNewMessage(e.target.value)}
@@ -1718,6 +1728,7 @@ const VideoCall = () => {
                     />
                     <button
                       type="submit"
+                      aria-label="Send message"
                       className="p-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white shadow-md"
                     >
                       <Send className="w-4 h-4" />
@@ -1861,6 +1872,8 @@ const VideoCall = () => {
                   {QUICK_REACTIONS.map(emoji => (
                     <button
                       key={emoji}
+                      type="button"
+                      aria-label={`Send reaction ${emoji}`}
                       onClick={() => handleSendReaction(emoji)}
                       className="w-9 h-9 rounded-xl hover:bg-slate-800 flex items-center justify-center text-lg transition-transform hover:scale-125"
                     >

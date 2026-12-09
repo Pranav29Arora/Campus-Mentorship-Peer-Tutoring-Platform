@@ -57,10 +57,12 @@ export const bookingService = {
         throw new Error('You already have another tutoring session scheduled at this exact time.');
       }
 
-      // Resolve mentor name
+      // Resolve mentor & student names
       const mentors = storage.getMentors();
       const mentor = mentors.find(m => m.id === mentorId);
       const mentorName = mentor ? mentor.name : 'Senior Mentor';
+      const currentUser = storage.getCurrentUser();
+      const studentName = currentUser?.id === studentId ? currentUser.name : 'Junior Student';
 
       // Update slot state to booked
       slots[slotIndex].status = 'booked';
@@ -69,6 +71,7 @@ export const bookingService = {
       const newBooking = {
         id: `booking_${Date.now()}`,
         studentId,
+        studentName,
         mentorId,
         mentorName,
         subject: slot.subject,

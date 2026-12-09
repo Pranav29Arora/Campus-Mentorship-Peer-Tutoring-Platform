@@ -17,9 +17,13 @@ const WhiteboardPanel = ({ socket, bookingId, initialStrokes = [], onStrokesChan
   const [tool, setTool] = useState('pen'); // 'pen' | 'highlighter' | 'eraser'
   const [color, setColor] = useState('#818cf8');
   const [lineWidth, setLineWidth] = useState(3);
+  const strokesRef = useRef(strokes);
+  strokesRef.current = strokes;
 
   useEffect(() => {
-    setStrokes(initialStrokes);
+    if (initialStrokes !== strokesRef.current) {
+      setStrokes(initialStrokes);
+    }
   }, [initialStrokes]);
 
   const drawStroke = useCallback((ctx, stroke, width, height) => {
@@ -77,7 +81,7 @@ const WhiteboardPanel = ({ socket, bookingId, initialStrokes = [], onStrokesChan
     strokeList.forEach(s => drawStroke(ctx, s, canvas.width, canvas.height));
   }, [drawStroke]);
 
-  // Resize observer keeps canvas crisp and responsive
+  // Resize observer keeps canvas crisp and responsive without re-attaching per stroke
   useEffect(() => {
     const container = containerRef.current;
     const canvas = canvasRef.current;
@@ -88,7 +92,7 @@ const WhiteboardPanel = ({ socket, bookingId, initialStrokes = [], onStrokesChan
       if (rect.width > 0 && rect.height > 0) {
         canvas.width = rect.width;
         canvas.height = rect.height;
-        redrawCanvas(strokes);
+        redrawCanvas(strokesRef.current);
       }
     };
 
@@ -96,12 +100,14 @@ const WhiteboardPanel = ({ socket, bookingId, initialStrokes = [], onStrokesChan
     const observer = new ResizeObserver(resize);
     observer.observe(container);
     return () => observer.disconnect();
-  }, [strokes, redrawCanvas]);
+  }, [redrawCanvas]);
 
   // Redraw whenever strokes update
   useEffect(() => {
     redrawCanvas(strokes);
-    onStrokesChange?.(strokes);
+    if (strokes !== initialStrokes) {
+      onStrokesChange?.(strokes);
+    }
   }, [strokes, redrawCanvas, onStrokesChange]);
 
   // Socket listeners for remote whiteboard edits

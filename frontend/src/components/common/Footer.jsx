@@ -32,7 +32,7 @@ const Footer = () => {
                 <Link to="/mentors" className="hover:text-amber-300 transition-colors font-semibold">Find a Mentor</Link>
               </li>
               <li>
-                <Link to="/register" className="hover:text-amber-300 transition-colors font-semibold">Become a Mentor</Link>
+                <Link to="/register?role=mentor" className="hover:text-amber-300 transition-colors font-semibold">Become a Mentor</Link>
               </li>
               <li>
                 <Link to="/login" className="hover:text-amber-300 transition-colors font-semibold">Demo Portals</Link>
@@ -67,7 +67,7 @@ const Footer = () => {
                 <a href="/#benefits" className="hover:text-amber-300 transition-colors font-semibold">Why Learn From Seniors</a>
               </li>
               <li>
-                <a href="https://github.com" target="_blank" rel="noreferrer" className="flex items-center gap-1.5 hover:text-amber-300 transition-colors font-semibold">
+                <a href="https://github.com/Pranav29Arora/Campus-Mentorship-Peer-Tutoring-Platform" target="_blank" rel="noreferrer" className="flex items-center gap-1.5 hover:text-amber-300 transition-colors font-semibold">
                   <Github className="w-4 h-4" />
                   GitHub Repository
                 </a>

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Star } from 'lucide-react';
 import Button from '../common/Button';
 
-const ReviewForm = ({ mentorName, onSubmit, loading = false }) => {
+const ReviewForm = ({ mentorName, onSubmit, loading = false, error = '' }) => {
   const [rating, setRating] = useState(5);
   const [hoveredRating, setHoveredRating] = useState(0);
   const [comment, setComment] = useState('');
@@ -25,13 +25,14 @@ const ReviewForm = ({ mentorName, onSubmit, loading = false }) => {
       </div>
 
       {/* Interactive Stars Selection */}
-      <div className="flex justify-center items-center gap-2 py-2">
+      <div className="flex justify-center items-center gap-2 py-2" role="radiogroup" aria-label="Star rating">
         {[1, 2, 3, 4, 5].map((star) => {
           const isFilled = hoveredRating ? star <= hoveredRating : star <= rating;
           return (
             <button
               key={star}
               type="button"
+              aria-label={`Rate ${star} ${star === 1 ? 'star' : 'stars'}`}
               onClick={() => setRating(star)}
               onMouseEnter={() => setHoveredRating(star)}
               onMouseLeave={() => setHoveredRating(0)}
@@ -52,8 +53,10 @@ const ReviewForm = ({ mentorName, onSubmit, loading = false }) => {
 
       {/* Written comment */}
       <div>
-        <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Write a review...</label>
+        <label htmlFor="review-comment" className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Write a review...</label>
         <textarea
+          id="review-comment"
+          name="comment"
           rows={4}
           value={comment}
           onChange={(e) => setComment(e.target.value)}
@@ -62,8 +65,8 @@ const ReviewForm = ({ mentorName, onSubmit, loading = false }) => {
         />
       </div>
 
-      {validationError && (
-        <p className="text-xs text-rose-600 text-center font-bold">{validationError}</p>
+      {(validationError || error) && (
+        <p className="text-xs text-rose-600 text-center font-bold">{validationError || error}</p>
       )}
 
       <Button

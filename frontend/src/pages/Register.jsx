@@ -112,11 +112,14 @@ const Register = () => {
             {/* Name & Roll Number Row */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                <label htmlFor="register-name" className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
                   Full Name <span className="text-rose-500">*</span>
                 </label>
                 <input
+                  id="register-name"
+                  name="name"
                   type="text"
+                  autoComplete="name"
                   required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
@@ -125,10 +128,12 @@ const Register = () => {
                 />
               </div>
               <div>
-                <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-1.5">
+                <label htmlFor="register-rollNumber" className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-1.5">
                   University Roll Number <span className="text-rose-600">*</span>
                 </label>
                 <input
+                  id="register-rollNumber"
+                  name="rollNumber"
                   type="text"
                   required
                   value={rollNumber}
@@ -141,11 +146,14 @@ const Register = () => {
 
             {/* Email Address */}
             <div>
-              <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-1.5">
+              <label htmlFor="register-email" className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-1.5">
                 Email Address <span className="text-rose-600">*</span>
               </label>
               <input
+                id="register-email"
+                name="email"
                 type="email"
+                autoComplete="email"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -157,9 +165,12 @@ const Register = () => {
             {/* Passwords Row */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-1.5">Password</label>
+                <label htmlFor="register-password" className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-1.5">Password</label>
                 <input
+                  id="register-password"
+                  name="password"
                   type="password"
+                  autoComplete="new-password"
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -168,9 +179,12 @@ const Register = () => {
                 />
               </div>
               <div>
-                <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-1.5">Confirm Password</label>
+                <label htmlFor="register-confirmPassword" className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-1.5">Confirm Password</label>
                 <input
+                  id="register-confirmPassword"
+                  name="confirmPassword"
                   type="password"
+                  autoComplete="new-password"
                   required
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
@@ -215,8 +229,10 @@ const Register = () => {
             {/* Department & Year Row */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-1.5">Department</label>
+                <label htmlFor="register-department" className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-1.5">Department</label>
                 <select
+                  id="register-department"
+                  name="department"
                   value={department}
                   onChange={(e) => setDepartment(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-xl border-2 border-slate-300 bg-white focus:outline-none focus:border-[#0c1e42] text-sm text-slate-900 font-medium cursor-pointer transition-all"
@@ -227,8 +243,10 @@ const Register = () => {
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-1.5">Academic Year</label>
+                <label htmlFor="register-year" className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-1.5">Academic Year</label>
                 <select
+                  id="register-year"
+                  name="year"
                   value={year}
                   onChange={(e) => setYear(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-xl border-2 border-slate-300 bg-white focus:outline-none focus:border-[#0c1e42] text-sm text-slate-900 font-medium cursor-pointer transition-all"
@@ -245,8 +263,10 @@ const Register = () => {
             {role === 'mentor' && (
               <div className="space-y-4 pt-3 border-t border-slate-100 animate-in fade-in slide-in-from-top-4 duration-300">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Short Bio</label>
+                  <label htmlFor="register-bio" className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Short Bio</label>
                   <textarea
+                    id="register-bio"
+                    name="bio"
                     rows={2}
                     value={bio}
                     onChange={(e) => setBio(e.target.value)}

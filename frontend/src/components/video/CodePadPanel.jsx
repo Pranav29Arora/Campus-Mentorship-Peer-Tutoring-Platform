@@ -15,11 +15,13 @@ const DEFAULT_CODE = `// Live Collaborative Code & Notes Pad\n// Both mentor and
 /**
  * Real-time collaborative code & notes scratchpad synced via Socket.io.
  */
-const CodePadPanel = ({ socket, bookingId, initialCode, initialLanguage }) => {
+const CodePadPanel = ({ socket, bookingId, initialCode, initialLanguage, onStateChange }) => {
   const [code, setCode] = useState(initialCode || DEFAULT_CODE);
   const [language, setLanguage] = useState(initialLanguage || 'javascript');
   const [copied, setCopied] = useState(false);
   const emitTimerRef = useRef(null);
+  const languageRef = useRef(language);
+  languageRef.current = language;
 
   useEffect(() => {
     if (typeof initialCode === 'string' && initialCode.length > 0) {
@@ -32,6 +34,12 @@ const CodePadPanel = ({ socket, bookingId, initialCode, initialLanguage }) => {
       setLanguage(initialLanguage);
     }
   }, [initialLanguage]);
+
+  useEffect(() => {
+    return () => {
+      if (emitTimerRef.current) clearTimeout(emitTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (!socket) return;
@@ -61,17 +69,19 @@ const CodePadPanel = ({ socket, bookingId, initialCode, initialLanguage }) => {
   const handleCodeChange = (e) => {
     const nextCode = e.target.value;
     setCode(nextCode);
+    onStateChange?.({ code: nextCode, language: languageRef.current });
 
     // Debounce high-frequency keystrokes slightly to avoid flooding WebSocket
     if (emitTimerRef.current) clearTimeout(emitTimerRef.current);
     emitTimerRef.current = setTimeout(() => {
-      socket?.emit('code-change', { bookingId, code: nextCode, language });
+      socket?.emit('code-change', { bookingId, code: nextCode, language: languageRef.current });
     }, 80);
   };
 
   const handleLanguageChange = (e) => {
     const nextLang = e.target.value;
     setLanguage(nextLang);
+    onStateChange?.({ code, language: nextLang });
     socket?.emit('code-language-change', { bookingId, language: nextLang });
   };
 
@@ -106,6 +116,7 @@ const CodePadPanel = ({ socket, bookingId, initialCode, initialLanguage }) => {
           <Code2 className="w-4 h-4 text-brand-400" />
           <span className="text-xs font-bold text-white">Live Collaborative Code Pad</span>
           <select
+            aria-label="Code pad language"
             value={language}
             onChange={handleLanguageChange}
             className="ml-2 px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-xs text-slate-200 focus:outline-none focus:border-brand-500"
@@ -144,6 +155,7 @@ const CodePadPanel = ({ socket, bookingId, initialCode, initialLanguage }) => {
           ))}
         </div>
         <textarea
+          aria-label="Collaborative code and notes editor"
           value={code}
           onChange={handleCodeChange}
           spellCheck={false}

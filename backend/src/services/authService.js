@@ -11,6 +11,134 @@ const DEMO_PASSWORDS = {
   'admin@campusconnect.com': 'admin123'
 };
 
+const DEMO_PROFILES = {
+  'student@campusconnect.com': {
+    id: 'student_demo',
+    name: 'Arjun Mehta',
+    roll_number: '22BCSE101',
+    role: 'student',
+    department: 'Computer Science',
+    year: 2,
+    avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150'
+  },
+  'mentor@campusconnect.com': {
+    id: 'mentor_demo',
+    name: 'Rahul Sharma',
+    roll_number: '20BCSE014',
+    role: 'mentor',
+    department: 'Computer Science',
+    year: 4,
+    avatar: 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=150',
+    mentorProfile: {
+      id: 'mentor001',
+      bio: 'Helping junior students master Data Structures, C++, and Web Development through hands-on practice.',
+      subjects: ['JavaScript', 'React', 'Data Structures', 'C++'],
+      expertise: ['Frontend Development', 'Algorithms', 'Interview Preparation'],
+      rating: 4.80,
+      total_sessions: 124
+    }
+  },
+  'admin@campusconnect.com': {
+    id: 'admin_demo',
+    name: 'Prof. S. R. Iyer',
+    roll_number: 'ADMIN-FAC-01',
+    role: 'admin',
+    department: 'Administration',
+    year: 0,
+    avatar: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=150'
+  }
+};
+
+/**
+ * Self-heals missing official demo accounts in Supabase when signing in via
+ * the Login page's one-click demo buttons, so demo logins never 401 on a fresh/cleared DB.
+ */
+const ensureDemoUserInSupabase = async (cleanEmail, rawPassword) => {
+  const demoTemplate = DEMO_PROFILES[cleanEmail];
+  if (!demoTemplate || DEMO_PASSWORDS[cleanEmail] !== rawPassword) {
+    return null;
+  }
+
+  const passwordHash = await pwdUtil.hashPassword(rawPassword);
+
+  // Pick a non-colliding roll_number if the default demo roll number is already used
+  let rollNumber = demoTemplate.roll_number;
+  const { data: rollTaken } = await supabase
+    .from('users')
+    .select('id')
+    .ilike('roll_number', rollNumber)
+    .maybeSingle();
+
+  if (rollTaken) {
+    rollNumber = `${demoTemplate.roll_number}_${Date.now().toString().slice(-4)}`;
+  }
+
+  const { data: existingId } = await supabase
+    .from('users')
+    .select('id')
+    .eq('id', demoTemplate.id)
+    .maybeSingle();
+
+  const userId = existingId ? `${demoTemplate.id}_${Date.now()}` : demoTemplate.id;
+
+  const newUserRow = {
+    id: userId,
+    name: demoTemplate.name,
+    email: cleanEmail,
+    roll_number: rollNumber,
+    password_hash: passwordHash,
+    role: demoTemplate.role,
+    department: demoTemplate.department,
+    year: demoTemplate.year,
+    avatar: demoTemplate.avatar,
+    status: 'active'
+  };
+
+  const { error: insertErr } = await supabase.from('users').insert([newUserRow]);
+  if (insertErr) {
+    console.warn(`[AuthService] Could not auto-provision demo user ${cleanEmail}:`, insertErr.message);
+    return null;
+  }
+
+  if (demoTemplate.role === 'mentor' && demoTemplate.mentorProfile) {
+    const mp = demoTemplate.mentorProfile;
+    const { data: existingMentorId } = await supabase
+      .from('mentors')
+      .select('id')
+      .eq('id', mp.id)
+      .maybeSingle();
+
+    const mentorId = existingMentorId ? `mentor_${Date.now()}` : mp.id;
+    const { error: mentorErr } = await supabase.from('mentors').insert([{
+      id: mentorId,
+      user_id: userId,
+      bio: mp.bio,
+      subjects: mp.subjects,
+      expertise: mp.expertise,
+      rating: mp.rating,
+      total_sessions: mp.total_sessions
+    }]);
+
+    if (!mentorErr) {
+      // Provision one upcoming open slot so demo students can immediately test booking
+      const tomorrow = new Date(Date.now() + 86400000).toISOString().split('T')[0];
+      await supabase.from('availability').insert([{
+        id: `slot_demo_${Date.now()}`,
+        mentor_id: mentorId,
+        date: tomorrow,
+        start_time: '10:00 AM',
+        end_time: '11:00 AM',
+        status: 'available',
+        subject: 'Data Structures'
+      }]);
+      invalidateMentorsCache();
+    }
+  }
+
+  emitUserUpdate('registered', { user: mapUserToResponse(newUserRow, null) });
+  return newUserRow;
+};
+
 const isSupabaseNetworkError = (error) => {
   const msg = String(error?.message || error || '').toLowerCase();
   return (
@@ -149,7 +277,10 @@ const login = async ({ email, password }) => {
     throw createAuthError(`Database error: ${error.message}`, 500);
   }
 
-  const user = users && users[0];
+  let user = users && users[0];
+  if (!user) {
+    user = await ensureDemoUserInSupabase(cleanEmail, password);
+  }
   if (!user) {
     throw createAuthError('Invalid email address or password.', 401);
   }
@@ -181,6 +312,22 @@ const login = async ({ email, password }) => {
 
     if (mentorData) {
       mentorId = mentorData.id;
+    } else {
+      const mp = DEMO_PROFILES[cleanEmail]?.mentorProfile;
+      const newMentorId = `mentor_${Date.now()}`;
+      const { error: repairErr } = await supabase.from('mentors').insert([{
+        id: newMentorId,
+        user_id: user.id,
+        bio: mp?.bio || 'Experienced student ready to help peers.',
+        subjects: mp?.subjects || [],
+        expertise: mp?.expertise || ['Tutoring', 'Academic Mentoring'],
+        rating: mp?.rating ?? 5.0,
+        total_sessions: mp?.total_sessions ?? 0
+      }]);
+      if (!repairErr) {
+        mentorId = newMentorId;
+        invalidateMentorsCache();
+      }
     }
   }
 

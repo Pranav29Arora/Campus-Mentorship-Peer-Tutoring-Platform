@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Search, Filter, RefreshCw } from 'lucide-react';
 
 const DEPARTMENTS = [
@@ -28,12 +28,36 @@ const SUBJECTS = [
 ];
 
 const MentorFilters = ({ filters, onChange, onClear }) => {
+  const [searchText, setSearchText] = useState(filters.search || '');
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+
+  useEffect(() => {
+    setSearchText(filters.search || '');
+  }, [filters.search]);
+
+  useEffect(() => {
+    const currentFilterSearch = filters.search || '';
+    if (searchText === currentFilterSearch) return;
+
+    const timer = setTimeout(() => {
+      onChangeRef.current('search', searchText);
+    }, 300);
+
+    return () => clearTimeout(timer);
+  }, [searchText, filters.search]);
+
   const handleTextChange = (e) => {
-    onChange('search', e.target.value);
+    setSearchText(e.target.value);
   };
 
   const handleSelectChange = (field, e) => {
     onChange(field, e.target.value);
+  };
+
+  const handleReset = () => {
+    setSearchText('');
+    onClear();
   };
 
   return (
@@ -46,7 +70,8 @@ const MentorFilters = ({ filters, onChange, onClear }) => {
           Filter Mentors
         </h3>
         <button
-          onClick={onClear}
+          type="button"
+          onClick={handleReset}
           className="text-xs font-extrabold text-slate-700 dark:text-slate-400 hover:text-[#0c1e42] dark:hover:text-brand-400 flex items-center gap-1.5 transition-colors cursor-pointer"
         >
           <RefreshCw className="w-3.5 h-3.5" />
@@ -56,11 +81,13 @@ const MentorFilters = ({ filters, onChange, onClear }) => {
 
       {/* Search Input */}
       <div>
-        <label className="block text-xs font-extrabold text-slate-800 dark:text-slate-300 uppercase tracking-wider mb-2">Search</label>
+        <label htmlFor="mentor-filter-search" className="block text-xs font-extrabold text-slate-800 dark:text-slate-300 uppercase tracking-wider mb-2">Search</label>
         <div className="relative">
           <input
+            id="mentor-filter-search"
+            name="search"
             type="text"
-            value={filters.search || ''}
+            value={searchText}
             onChange={handleTextChange}
             placeholder="Search by name, skills, bio..."
             className="w-full pl-10 pr-4 py-2.5 rounded-xl border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 focus:outline-none focus:border-[#0c1e42] dark:focus:border-brand-500 focus:ring-2 focus:ring-[#0c1e42]/20 dark:focus:ring-brand-500/20 text-sm text-slate-900 dark:text-slate-100 font-medium placeholder-slate-500 dark:placeholder-slate-500 transition-all"
@@ -71,8 +98,10 @@ const MentorFilters = ({ filters, onChange, onClear }) => {
 
       {/* Department Dropdown */}
       <div>
-        <label className="block text-xs font-extrabold text-slate-800 dark:text-slate-300 uppercase tracking-wider mb-2">Department</label>
+        <label htmlFor="mentor-filter-department" className="block text-xs font-extrabold text-slate-800 dark:text-slate-300 uppercase tracking-wider mb-2">Department</label>
         <select
+          id="mentor-filter-department"
+          name="department"
           value={filters.department || ''}
           onChange={(e) => handleSelectChange('department', e)}
           className="w-full px-3.5 py-2.5 rounded-xl border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 focus:outline-none focus:border-[#0c1e42] dark:focus:border-brand-500 text-sm text-slate-900 dark:text-slate-100 font-medium transition-all cursor-pointer"
@@ -86,8 +115,10 @@ const MentorFilters = ({ filters, onChange, onClear }) => {
 
       {/* Subject Filter */}
       <div>
-        <label className="block text-xs font-extrabold text-slate-800 dark:text-slate-300 uppercase tracking-wider mb-2">Subject / Topic</label>
+        <label htmlFor="mentor-filter-subject" className="block text-xs font-extrabold text-slate-800 dark:text-slate-300 uppercase tracking-wider mb-2">Subject / Topic</label>
         <select
+          id="mentor-filter-subject"
+          name="subject"
           value={filters.subject || ''}
           onChange={(e) => handleSelectChange('subject', e)}
           className="w-full px-3.5 py-2.5 rounded-xl border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 focus:outline-none focus:border-[#0c1e42] dark:focus:border-brand-500 text-sm text-slate-900 dark:text-slate-100 font-medium transition-all cursor-pointer"
@@ -101,8 +132,10 @@ const MentorFilters = ({ filters, onChange, onClear }) => {
 
       {/* Min Rating Dropdown */}
       <div>
-        <label className="block text-xs font-extrabold text-slate-800 dark:text-slate-300 uppercase tracking-wider mb-2">Minimum Rating</label>
+        <label htmlFor="mentor-filter-minRating" className="block text-xs font-extrabold text-slate-800 dark:text-slate-300 uppercase tracking-wider mb-2">Minimum Rating</label>
         <select
+          id="mentor-filter-minRating"
+          name="minRating"
           value={filters.minRating || ''}
           onChange={(e) => handleSelectChange('minRating', e)}
           className="w-full px-3.5 py-2.5 rounded-xl border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 focus:outline-none focus:border-[#0c1e42] dark:focus:border-brand-500 text-sm text-slate-900 dark:text-slate-100 font-medium transition-all cursor-pointer"
@@ -116,8 +149,10 @@ const MentorFilters = ({ filters, onChange, onClear }) => {
 
       {/* Sort Settings */}
       <div>
-        <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-2">Sort By</label>
+        <label htmlFor="mentor-filter-sortBy" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-2">Sort By</label>
         <select
+          id="mentor-filter-sortBy"
+          name="sortBy"
           value={filters.sortBy || ''}
           onChange={(e) => handleSelectChange('sortBy', e)}
           className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:bg-white dark:focus:bg-slate-800/90 focus:outline-none focus:border-brand-500 text-sm text-slate-800 dark:text-slate-100 transition-all cursor-pointer"

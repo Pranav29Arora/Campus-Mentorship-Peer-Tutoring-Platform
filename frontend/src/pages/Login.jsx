@@ -128,12 +128,15 @@ const Login = () => {
             {/* Form */}
             <form onSubmit={handleLoginSubmit} className="space-y-4">
               <div>
-                <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-1.5">
+                <label htmlFor="login-email" className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-1.5">
                   Email Address
                 </label>
                 <div className="relative">
                   <input
+                    id="login-email"
+                    name="email"
                     type="email"
+                    autoComplete="email"
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
@@ -145,12 +148,15 @@ const Login = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-1.5">
+                <label htmlFor="login-password" className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-1.5">
                   Password
                 </label>
                 <div className="relative">
                   <input
+                    id="login-password"
+                    name="password"
                     type="password"
+                    autoComplete="current-password"
                     required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
