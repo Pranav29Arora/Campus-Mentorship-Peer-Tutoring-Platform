@@ -1,176 +1,326 @@
-# CampusConnect - Campus Mentorship & Peer Tutoring Platform
+# CampusConnect — Campus Mentorship & Peer Tutoring Platform
 
-CampusConnect is a modern, responsive full-stack platform designed to connect senior university students (mentors) with junior students (mentees) for academic tutoring, career advice, and live 1-to-1 video guidance.
+CampusConnect is a full-stack university mentorship and peer-tutoring platform that connects junior students (mentees) with senior peers (mentors) for structured 1-on-1 academic tutoring, conflict-free slot booking, live WebRTC video classrooms, and verified session reviews.
+
+---
 
 ## Table of Contents
-1. [Project Overview](#project-overview)
-2. [Key Features](#key-features)
-3. [Tech Stack](#tech-stack)
-4. [Folder Structure](#folder-structure)
-5. [Installation & Setup](#installation--setup)
-6. [Demo Accounts](#demo-accounts)
-7. [Environment Variables](#environment-variables)
-8. [Firebase Setup Integration](#firebase-setup-integration)
-9. [WebRTC & Signaling Architecture](#webrtc--signaling-architecture)
-10. [Future Express Backend](#future-express-backend)
-11. [Future Database Migration](#future-database-migration)
-12. [Project Screenshots](#project-screenshots)
-13. [Team Members](#team-members)
+1. [Project Overview & Key Features](#project-overview--key-features)
+2. [Tech Stack](#tech-stack)
+3. [System & Folder Architecture](#system--folder-architecture)
+4. [PostgreSQL (Supabase) Database Schema & ER Chart](#postgresql-supabase-database-schema--er-chart)
+5. [Feature Walkthroughs & Screenshots](#feature-walkthroughs--screenshots)
+6. [WebRTC Video & Real-Time Signaling](#webrtc-video--real-time-signaling)
+7. [API & Security Architecture](#api--security-architecture)
+8. [Installation, Setup & Scripts](#installation-setup--scripts)
+9. [Environment Variables](#environment-variables)
+10. [Demo Accounts](#demo-accounts)
 
 ---
 
-## Project Overview
-CampusConnect acts as a peer learning bridge, enabling senior students to share their academic experience with juniors. It features a robust booking calendar, real-time dashboard updates, video chat controls with a built-in simulation, and a full review system.
+## Project Overview & Key Features
 
-## Key Features
-* **Role-Based Portals**: Personalized dashboards for Students (mentees), Mentors, and Admins.
-* **Mentor Discovery**: Full text search, filter by subject department/ratings/availability, and sort by performance.
-* **Booking System**: Interactive appointment selector preventing overlapping sessions.
-* **Fixed Availability Slots**: Simple calendar management for mentors.
-* **Peer-to-Peer Video Call**: Audio/video controls, screen sharing, and socket/PeerJS state transitions.
-* **Peer Reviews**: 5-star rating scale and written reviews for finished bookings.
-* **Admin Controls**: Monitoring panel tracking registered users, total bookings, active lists, and account suspensions.
+* **Role-Based Portals**: Dedicated dashboards and protected routes for **Students**, **Mentors**, and **Admins**.
+* **Mentor Discovery**: Search by name/bio and filter by department, subject, minimum rating, and sort order.
+* **Conflict-Free Booking Engine**: Mentors publish fixed availability slots; students book slots with server-side overlap/conflict checks and instant email confirmation (`nodemailer` + Ethereal test fallback).
+* **Live 1-on-1 WebRTC Video Classroom**: Peer-to-peer audio/video, screen sharing, and live in-call chat powered by PeerJS, Socket.io signaling, and runtime STUN/TURN configuration (`/api/webrtc`).
+* **Closed-Loop Reviews**: 1–5 star ratings and written reviews restricted to completed sessions, automatically recalculating mentor ratings.
+* **Admin Console**: Live-synced platform analytics, user management (`active` / `disabled` status, edit, delete), and booking lifecycle controls.
+* **Resilient Database Layer**: Supabase PostgreSQL backend with custom DNS fallback (`8.8.8.8` / `1.1.1.1`) for campus/ISP DNS issues and an in-memory `dbStore` fallback if Supabase is unreachable.
+
+---
 
 ## Tech Stack
-* **Frontend**: React.js (Vite), Tailwind CSS, Context API, React Router, Axios, Lucide Icons, PeerJS Client.
-* **Backend**: Node.js, Express.js, Socket.io (for signaling server).
-* **Database**: Firebase (Firestore & Authentication) and LocalStorage fallback.
+
+| Layer | Technologies |
+| :--- | :--- |
+| **Frontend** | React 18 (Vite 4), Tailwind CSS 3, React Router v6, Context API, Axios, Lucide Icons, PeerJS Client, Socket.io Client |
+| **Backend** | Node.js (`>=22`), Express.js, Socket.io, PeerJS Server, `jsonwebtoken`, `bcryptjs`, `nodemailer`, `compression` |
+| **Database** | **Supabase (PostgreSQL)** via `@supabase/supabase-js`, SQL migrations (`supabase/migrations/`) |
+| **Deployment** | Unified single-service full-stack deployment on **Render** (`render.yaml`, Express serving `frontend/dist`) |
 
 ---
 
-## Folder Structure
+## System & Folder Architecture
+
 ```text
-CampusConnect/
-├── frontend/             # React application
-│   ├── public/           # Static assets
-│   ├── src/
-│   │   ├── components/   # Modular UI elements (common, mentors, booking, dashboard, video, admin)
-│   │   ├── pages/        # Route views
-│   │   ├── context/      # Global Authentication and App context states
-│   │   ├── services/     # API/Firebase/Mock service layers
-│   │   ├── hooks/        # Custom react hooks
-│   │   ├── data/         # Mock database records
-│   │   └── utils/        # Validations, formatters, and storage helpers
-│   └── package.json
+mentor_campus1/
+├── frontend/                     # React + Vite SPA
+│   └── src/
+│       ├── components/           # Modular UI (admin, booking, common, dashboard, mentors, reviews, video)
+│       ├── context/              # AppContext (auth, bookings, mentors, notifications, Socket.io sync)
+│       ├── pages/                # Route views (Home, Mentors, Login, Dashboards, Bookings, VideoCall, etc.)
+│       ├── routes/               # AppRoutes with role-based route guards
+│       ├── services/             # Axios apiClient + domain API services + Socket.io client
+│       └── utils/                # webrtcConfig, storage, formatters, validators
 │
-├── backend/              # Express signaling & REST server
-│   ├── src/
-│   │   ├── config/       # Env & firebase sdk configurations
-│   │   ├── controllers/  # Route handler functions
-│   │   ├── middleware/   # JWT, Role check, and Error handler configurations
-│   │   ├── routes/       # Endpoint definitions
-│   │   ├── services/     # Backend business logic
-│   │   ├── models/       # Placeholder DB entity structures
-│   │   └── server.js     # Express App boot & Socket listeners
-│   └── package.json
-└── package.json          # Root scripts runner
+├── backend/                      # Express REST API + Socket.io + PeerJS signaling server
+│   └── src/
+│       ├── config/               # env.js & supabase.js (with resilient DNS fallback)
+│       ├── controllers/          # Request/response handlers (auth, mentor, booking, availability, review, admin, notification)
+│       ├── middleware/           # authMiddleware (JWT), roleMiddleware (RBAC), validationMiddleware, errorMiddleware
+│       ├── routes/               # /api/* REST endpoints + /api/webrtc ICE/TURN config
+│       ├── services/             # Business logic & Supabase queries + dbStore fallback
+│       ├── scripts/              # seedSupabase.js, testInstantEmail.js, testVideoCallFlow.js
+│       ├── utils/                # jwt, password (bcryptjs), sendEmail, socketEmitter, validators
+│       ├── app.js                # Express app, compression, CORS, API routes, static SPA serving
+│       └── server.js             # HTTP server + Socket.io + PeerJS startup
+│
+├── supabase/
+│   └── migrations/               # PostgreSQL schema, indexes, auth NULL-token fix, and RLS migrations
+├── docs/screenshots/             # Verified UI screenshots
+├── render.yaml                   # Render single-service deployment config
+└── package.json                  # Root monorepo scripts (install-all, build, start, dev)
 ```
 
 ---
 
-## Installation & Setup
+## PostgreSQL (Supabase) Database Schema & ER Chart
+
+The database is defined in [supabase/migrations/20261026000000_campusconnect_schema.sql](supabase/migrations/20261026000000_campusconnect_schema.sql) and consists of **6 normalized relational tables** with foreign-key cascading deletes (`ON DELETE CASCADE`), `CHECK` constraints, PostgreSQL `text[]` array columns, and **11 performance indexes**.
+
+```mermaid
+erDiagram
+    USERS ||--o| MENTORS : "has profile (user_id)"
+    USERS ||--o{ BOOKINGS : "books as student (student_id)"
+    USERS ||--o{ REVIEWS : "writes (student_id)"
+    USERS ||--o{ NOTIFICATIONS : "receives (user_id)"
+    MENTORS ||--o{ AVAILABILITY : "publishes (mentor_id)"
+    MENTORS ||--o{ BOOKINGS : "conducts (mentor_id)"
+    MENTORS ||--o{ REVIEWS : "receives (mentor_id)"
+    BOOKINGS ||--o| REVIEWS : "reviewed in (booking_id)"
+
+    USERS {
+        text id PK
+        text name
+        text email UK
+        text roll_number UK
+        text password_hash
+        text role "student | mentor | admin"
+        text department
+        integer year
+        text status "active | disabled"
+        timestamptz created_at
+    }
+
+    MENTORS {
+        text id PK
+        text user_id FK
+        text bio
+        text[] subjects
+        text[] expertise
+        numeric rating
+        integer total_sessions
+    }
+
+    AVAILABILITY {
+        text id PK
+        text mentor_id FK
+        text date
+        text start_time
+        text end_time
+        text status "available | booked"
+        text subject
+    }
+
+    BOOKINGS {
+        text id PK
+        text student_id FK
+        text mentor_id FK
+        text subject
+        text date
+        text start_time
+        text end_time
+        text status "upcoming | completed | cancelled"
+        text meeting_status "disconnected | connecting | connected"
+        boolean is_reviewed
+    }
+
+    REVIEWS {
+        text id PK
+        text booking_id FK
+        text student_id FK
+        text mentor_id FK
+        integer rating "1..5"
+        text comment
+    }
+
+    NOTIFICATIONS {
+        text id PK
+        text user_id FK
+        text title
+        text message
+        text type
+        boolean read
+    }
+```
+
+### Database Highlights & Migrations
+* **Performance Indexes (11 total)**: Foreign-key indexes on `mentors(user_id)`, `availability(mentor_id)`, `bookings(student_id)`, `bookings(mentor_id)`, `reviews(booking_id, student_id, mentor_id)`, `notifications(user_id)`, plus composite query indexes `availability_mentor_date_idx (mentor_id, date)`, `bookings_student_date_idx (student_id, date, start_time)`, and `bookings_status_idx (status)`.
+* **Resilient Supabase Client ([backend/src/config/supabase.js](backend/src/config/supabase.js))**: Uses a custom `resilientLookup` + `supabaseFetch` wrapper that tries OS DNS first and automatically falls back to public DNS (`8.8.8.8`, `1.1.1.1`) with a 5-minute IPv4 cache if campus/ISP DNS returns `ENOTFOUND` for `*.supabase.co`.
+* **Migrations**:
+  * `20261026000000_campusconnect_schema.sql`: Core 6-table schema, `CHECK` constraints, and indexes.
+  * `20261026000001_fix_auth_null_tokens.sql`: Normalizes `NULL` token columns in `auth.users` to prevent GoTrue scan errors during user deletion, guarded against `SQLSTATE 42501` in preview environments.
+  * `20261208000000_add_bookings_delete_policy.sql` & `20261208000001_disable_rls.sql`: Disables table-level RLS because all database queries run server-side through Express, where authentication and RBAC are enforced via JWT (`authMiddleware.js`) and role guards (`roleMiddleware.js`).
+
+---
+
+## Feature Walkthroughs & Screenshots
+
+### 1. Landing Page (`/`)
+**What's happening:** The public entry view renders the hero section, platform statistics, 3-step mentorship workflow, featured academic mentors, and subject domain cards. Clicking **Find Mentors** navigates to `/mentors`, while **Sign In / Register** routes to `/login` or `/register`.
+
+![Landing Page](docs/screenshots/01-landing-page.png)
+
+---
+
+### 2. Authentication & One-Click Demo Login (`/login`)
+**What's happening:** Users sign in with email and password or click one of the **Quick Fill** demo buttons (Student, Mentor, Admin).
+**How it works:** `POST /api/auth/login` validates credentials in `authService.js` using `bcryptjs.comparePassword` against `users.password_hash` in PostgreSQL, checks that `users.status !== 'disabled'`, and returns a signed JWT (`jsonwebtoken`). The frontend stores the token and attaches it automatically via Axios interceptors on all subsequent API requests.
+
+![Login Page](docs/screenshots/03-login-page.png)
+
+---
+
+### 3. Mentor Discovery & Filtering (`/mentors`)
+**What's happening:** Students browse mentor cards showing department, rating, subjects, and available slots, and filter in real time using the **Filter Mentors** sidebar (Search, Department, Subject/Topic, Minimum Rating, Sort By).
+**How it works:** `GET /api/mentors` queries `mentors` joined with `users` (excluding disabled accounts) and returns structured mentor profiles with `subjects` and `expertise` arrays.
+
+![Mentors Directory](docs/screenshots/02-mentors-directory.png)
+
+---
+
+### 4. Student Dashboard (`/student/dashboard`)
+**What's happening:** Displays personalized KPI cards (Upcoming Sessions, Completed Sessions, Mentors Connected, Pending Reviews), upcoming bookings, recommended mentors, and the academic activity log.
+**How it works:** Protected by `AppRoutes` for the `student` role. `AppContext` fetches user-scoped bookings via `GET /api/bookings` (filtered by `student_id`) and subscribes to Socket.io events (`booking_updated`, `availability_updated`) for live UI updates without page reloads.
+
+![Student Dashboard](docs/screenshots/04-student-dashboard.png)
+
+---
+
+### 5. Student Bookings & Session Management (`/student/bookings`)
+**What's happening:** Lists the student's **Upcoming Sessions** and **Session History** with quick actions to join live video classrooms, cancel upcoming bookings, or leave a 1–5 star review on completed sessions.
+**How it works:** When a student books a slot (`POST /api/bookings`), `bookingService.js` verifies the slot is `available`, checks for overlapping student bookings on the same date/time, inserts the booking row, marks the `availability` slot as `booked`, creates a notification, emits Socket.io updates, and triggers an instant confirmation email via `sendEmail.js`.
+
+![Student Bookings](docs/screenshots/05-student-bookings.png)
+
+---
+
+### 6. Admin Console — Live Analytics (`/admin/dashboard`)
+**What's happening:** The **Administration Center** displays real-time platform metrics (Total Students, Total Mentors, Total Sessions, Completed Sessions, Live Video Rooms, Average Rating), a live activity stream, student/mentor ratio, top booked subjects, and session history.
+**How it works:** Protected by `roleMiddleware(['admin'])`. `adminController.js` aggregates counts and distributions directly from PostgreSQL (`users`, `mentors`, `bookings`, `reviews`) and broadcasts live platform updates via `socketEmitter.js`.
+
+![Admin Dashboard](docs/screenshots/06-admin-dashboard.png)
+
+---
+
+### 7. Admin Console — User Access Management (`/admin/users`)
+**What's happening:** Admins search and filter users (`All`, `Students`, `Mentors`, `Disabled`) and perform **Edit**, **Disable/Enable**, or **Delete** operations directly from the table.
+**How it works:** Toggling a user's status updates `users.status` (`active` ⇄ `disabled`) in Supabase. Disabled users are immediately blocked from logging in by `authService.js`.
+
+![Admin Users Table](docs/screenshots/07-admin-users.png)
+
+---
+
+### 8. Admin Console — Booking Lifecycle Control (`/admin/bookings`)
+**What's happening:** Admins track all scheduled sessions across the platform, filter by status (`All`, `Upcoming`, `Completed`, `Cancelled`), and mark sessions as **Complete**, **Cancel**, or **Delete**.
+**How it works:** Updating a booking's status updates `bookings.status` in PostgreSQL and, on cancellation, frees the corresponding slot back to `available` while pushing real-time Socket.io updates to connected Student and Mentor dashboards.
+
+![Admin Bookings Table](docs/screenshots/08-admin-bookings.png)
+
+---
+
+## WebRTC Video & Real-Time Signaling
+
+CampusConnect includes an integrated 1-on-1 video classroom (`/video-call/:bookingId`):
+1. **Signaling (`backend/src/server.js`)**: Socket.io coordinates room joins, peer presence tracking, and real-time in-call text chat.
+2. **ICE / TURN Configuration (`backend/src/routes/webrtcRoutes.js`)**: `GET /api/webrtc/ice-servers` dynamically serves Google STUN servers plus optional static or Metered TURN credentials (`METERED_APP_DOMAIN`, `METERED_API_KEY`) for NAT traversal.
+3. **PeerJS Media & Screen Share (`frontend/src/pages/VideoCall.jsx`)**: Establishes direct P2P audio/video streams with mic/camera toggles, `getDisplayMedia` screen sharing, glare tie-breaking, and a fallback canvas stream when no physical webcam is attached.
+
+---
+
+## API & Security Architecture
+
+* **REST API Endpoints (`/api/*`)**:
+  * `/api/auth` — Register, login, current user profile
+  * `/api/mentors` — Mentor directory, search/filter, mentor profile details
+  * `/api/availability` — Mentor slot creation, listing, deletion
+  * `/api/bookings` — Conflict-checked booking creation, status updates, cancellation
+  * `/api/reviews` — Post-session 1–5 star reviews & automatic mentor rating recalculation
+  * `/api/admin` — Platform stats, user CRUD/status management, booking management
+  * `/api/notifications` — User notifications & read-state updates
+  * `/api/webrtc` — Runtime STUN/TURN ICE server configuration
+  * `/api/health` — Health check endpoint
+* **Authentication & Authorization**:
+  * Passwords hashed with `bcryptjs`.
+  * Stateless JWTs signed with `JWT_SECRET` and verified in [authMiddleware.js](backend/src/middleware/authMiddleware.js).
+  * Role-based access control enforced per route via [roleMiddleware.js](backend/src/middleware/roleMiddleware.js) (`student`, `mentor`, `admin`).
+
+---
+
+## Installation, Setup & Scripts
 
 ### Prerequisites
-* Node.js (v16.0 or higher)
-* npm (v8.0 or higher)
+* **Node.js** `>= 22.0.0`
+* **npm** `>= 8.0.0`
 
-### Setup Instructions
-1. Clone the repository and navigate to the project directory:
-   ```bash
-   cd "Campus Mentorship"
-   ```
-2. Install all dependencies for both subprojects:
+### Local Development
+1. Install dependencies for both frontend and backend:
    ```bash
    npm run install-all
    ```
-3. Copy environment configurations:
+2. Configure environment files:
    ```bash
    cp frontend/.env.example frontend/.env
    cp backend/.env.example backend/.env
    ```
-4. Run the development environments in parallel:
+3. Run frontend and backend concurrently:
    ```bash
    npm run dev
    ```
-   * Frontend: [http://localhost:5173](http://localhost:5173)
-   * Backend: [http://localhost:5000](http://localhost:5000)
+   * Frontend (Vite): `http://localhost:5173`
+   * Backend (Express + Socket.io): `http://localhost:5001` (or `PORT` in `backend/.env`)
 
----
+### Production / Unified Single-Server Build
+```bash
+npm run build
+npm start
+```
+When `frontend/dist/index.html` exists, Express serves both the REST/Socket.io backend and the built React SPA from a single origin.
 
-## Demo Accounts
-To facilitate quick walkthroughs, the login screen includes **Quick Fill** buttons for the following profiles:
-
-| Role | Username / Email | Password |
-| :--- | :--- | :--- |
-| **Student** | `student@campusconnect.com` | `student123` |
-| **Mentor** | `mentor@campusconnect.com` | `mentor123` |
-| **Admin** | `admin@campusconnect.com` | `admin123` |
+### Utility & Verification Scripts (`backend/src/scripts/`)
+* `node backend/src/scripts/seedSupabase.js` — Seed demo users, mentors, availability, and bookings into Supabase.
+* `node backend/src/scripts/testInstantEmail.js` — Verify Nodemailer / Ethereal email delivery.
+* `node backend/src/scripts/testVideoCallFlow.js` — Verify Socket.io video room signaling flow.
 
 ---
 
 ## Environment Variables
 
-### Frontend (.env)
+### Backend (`backend/.env`)
 ```env
-VITE_USE_MOCK_DATA=true
-VITE_API_BASE_URL=http://localhost:5000/api
+PORT=5001
+JWT_SECRET=your_jwt_secret
+CORS_ORIGIN=http://localhost:5173
+SUPABASE_URL=https://your-project-ref.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=your_supabase_service_role_key
+EMAIL_USER=
+EMAIL_PASS=
+```
+
+### Frontend (`frontend/.env`)
+```env
+VITE_API_BASE_URL=http://localhost:5001/api
+VITE_USE_MOCK_DATA=false
 VITE_STUN_SERVER=stun:stun.l.google.com:19302
 ```
 
-### Backend (.env)
-```env
-PORT=5000
-JWT_SECRET=super_secret_jwt_hash
-FIREBASE_PROJECT_ID=campusconnect-demo
-```
-
 ---
 
-## Firebase Setup Integration
-To transition from Mock Data mode to Firebase:
-1. In `frontend/.env`, set `VITE_USE_MOCK_DATA=false`.
-2. Fill in your Firebase Web App credentials:
-   ```env
-   VITE_FIREBASE_API_KEY=your_api_key
-   VITE_FIREBASE_AUTH_DOMAIN=your_auth_domain
-   VITE_FIREBASE_PROJECT_ID=your_project_id
-   VITE_FIREBASE_STORAGE_BUCKET=your_storage_bucket
-   VITE_FIREBASE_MESSAGING_SENDER_ID=your_sender_id
-   VITE_FIREBASE_APP_ID=your_app_id
-   ```
-3. Install dependencies and activate the Firestore/Auth client routing inside `frontend/src/services/firebaseService.js`.
+## Demo Accounts
 
----
-
-## WebRTC & Signaling Architecture
-CampusConnect leverages WebRTC for peer-to-peer audio and video transmission:
-1. **Signaling**: When a user joins a video call room, the frontend initiates a WebSocket connection via Socket.io to the Express signaling server.
-2. **Peer connection**: The signaling server exchanges session descriptors (SDP) and ICE candidates.
-3. **PeerJS**: Manages standard Peer connection instances.
-4. **Fallback Simulation**: If environments lack public ICE network paths, the app automatically runs in a highly visual mock mode displaying active camera inputs and mic indicators.
-
----
-
-## Future Express Backend
-The `backend` directory is fully structured in compliance with MVC/REST routing patterns:
-* **Authentication**: JWT token validation, bcrypt password hashing.
-* **Controllers**: Handlers for bookmarks, reviews, users, and admin widgets.
-* **Middlewares**: `authMiddleware.js` checks JWT headers; `roleMiddleware.js` handles authorization tags.
-
-## Future Database Migration
-A database migration is easily performed by:
-1. Connecting Mongoose inside `backend/src/config/db.js`.
-2. Replacing the backend mock service implementations with Mongoose queries.
-3. Hooking the frontend API client (`apiClient.js`) directly to the active Express server.
-
----
-
-## Project Screenshots
-*(Place screenshots of the Landing Page, Mentor Filtering, Booking flow, and Video Call here)*
-
----
-
-## Team Members
-* **BTech Student 1** - Frontend UI & State Contexts
-* **BTech Student 2** - Backend Express Routing & Peer Signaling
-* **BTech Student 3** - Database service layers & Testing
+| Role | Email | Password |
+| :--- | :--- | :--- |
+| **Student** | `student@campusconnect.com` | `student123` |
+| **Mentor** | `mentor@campusconnect.com` | `mentor123` |
+| **Admin** | `admin@campusconnect.com` | `admin123` |
