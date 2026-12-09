@@ -64,15 +64,15 @@ const Home = () => {
                 </div>
 
                 {/* Main Headline */}
-                <h1 className="text-4xl sm:text-5xl lg:text-6xl font-bold font-serif text-academic-navy tracking-tight leading-[1.12]">
+                <h1 className="text-4xl sm:text-5xl lg:text-6xl font-bold font-serif text-academic-navy dark:text-white tracking-tight leading-[1.12]">
                   Empower Peers. <br />
-                  <span className="bg-gradient-to-r from-academic-navy via-brand-700 to-amber-700 bg-clip-text text-transparent">
+                  <span className="bg-gradient-to-r from-academic-navy via-brand-700 to-amber-700 dark:from-brand-400 dark:via-indigo-400 dark:to-amber-400 bg-clip-text text-transparent">
                     Share Knowledge.
                   </span>
                 </h1>
 
                 {/* Subtitle */}
-                <p className="text-base sm:text-lg text-slate-600 max-w-2xl mx-auto lg:mx-0 leading-relaxed font-normal">
+                <p className="text-base sm:text-lg text-slate-600 dark:text-slate-300 max-w-2xl mx-auto lg:mx-0 leading-relaxed font-normal">
                   Welcome to your mentor space. Publish availability slots on your calendar, host WebRTC coding rooms, review junior assignments, and guide peers.
                 </p>
 
@@ -84,14 +84,14 @@ const Home = () => {
                     </Button>
                   </Link>
                   <Link to="/mentor/availability" className="w-full sm:w-auto">
-                    <Button variant="outline" size="lg" className="w-full sm:w-48 bg-white hover:bg-slate-50">
+                    <Button variant="outline" size="lg" className="w-full sm:w-48">
                       Manage Time Slots
                     </Button>
                   </Link>
                 </div>
 
                 {/* Trust Indicators / Quick Stats */}
-                <div className="pt-6 border-t border-slate-200/80 flex flex-wrap items-center justify-center lg:justify-start gap-6 text-xs text-slate-600 font-semibold">
+                <div className="pt-6 border-t border-slate-200/80 dark:border-zinc-800 flex flex-wrap items-center justify-center lg:justify-start gap-6 text-xs text-slate-600 dark:text-slate-300 font-semibold">
                   <div className="flex items-center gap-2">
                     <ShieldCheck className="w-4 h-4 text-emerald-600" />
                     <span>Build Leadership Profile</span>
@@ -110,25 +110,25 @@ const Home = () => {
               /* Student Hero Left (default) */
               <div className="lg:col-span-7 text-center lg:text-left space-y-6">
                 {/* Badge */}
-                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-brand-200 shadow-sm text-brand-700 text-xs font-bold tracking-wide">
+                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white dark:bg-zinc-900 border border-brand-200 dark:border-brand-800/60 shadow-sm text-brand-700 dark:text-brand-300 text-xs font-bold tracking-wide">
                   <span className="flex h-2 w-2 relative">
                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                     <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
                   </span>
-                  <Sparkles className="w-3.5 h-3.5 text-brand-600" />
+                  <Sparkles className="w-3.5 h-3.5 text-brand-600 dark:text-brand-400" />
                   <span>Next-Gen Campus Mentorship & Viva Prep</span>
                 </div>
 
                 {/* Main Headline */}
-                <h1 className="text-4xl sm:text-5xl lg:text-6xl font-bold font-serif text-academic-navy tracking-tight leading-[1.12]">
+                <h1 className="text-4xl sm:text-5xl lg:text-6xl font-bold font-serif text-academic-navy dark:text-white tracking-tight leading-[1.12]">
                   Learn From Experience. <br />
-                  <span className="bg-gradient-to-r from-academic-navy via-brand-700 to-amber-700 bg-clip-text text-transparent">
+                  <span className="bg-gradient-to-r from-academic-navy via-brand-700 to-amber-700 dark:from-brand-400 dark:via-indigo-400 dark:to-amber-400 bg-clip-text text-transparent">
                     Grow Together.
                   </span>
                 </h1>
 
                 {/* Subtitle */}
-                <p className="text-base sm:text-lg text-slate-600 max-w-2xl mx-auto lg:mx-0 leading-relaxed font-normal">
+                <p className="text-base sm:text-lg text-slate-600 dark:text-slate-300 max-w-2xl mx-auto lg:mx-0 leading-relaxed font-normal">
                   Connect 1-on-1 with high-achieving seniors for personalized academic tutoring, viva exam preparation, assignment reviews, and real placement interview tips.
                 </p>
 
@@ -140,14 +140,14 @@ const Home = () => {
                     </Button>
                   </Link>
                   <Link to="/register?role=mentor" className="w-full sm:w-auto">
-                    <Button variant="outline" size="lg" className="w-full sm:w-48 bg-white hover:bg-slate-50">
+                    <Button variant="outline" size="lg" className="w-full sm:w-48">
                       Become a Mentor
                     </Button>
                   </Link>
                 </div>
 
                 {/* Trust Indicators / Quick Stats */}
-                <div className="pt-6 border-t border-slate-200/80 flex flex-wrap items-center justify-center lg:justify-start gap-6 text-xs text-slate-600 font-semibold">
+                <div className="pt-6 border-t border-slate-200/80 dark:border-zinc-800 flex flex-wrap items-center justify-center lg:justify-start gap-6 text-xs text-slate-600 dark:text-slate-300 font-semibold">
                   <div className="flex items-center gap-2">
                     <ShieldCheck className="w-4 h-4 text-emerald-600" />
                     <span>100% Peer-Verified</span>
@@ -325,25 +325,25 @@ const Home = () => {
               </div>
 
               {/* Step 2 */}
-              <div className="bg-white p-8 rounded-3xl border-2 border-slate-300 relative shadow-sm hover:shadow-xl hover:border-[#0c1e42] transition-all duration-300 transform hover:-translate-y-1.5 text-left group">
-                <span className="absolute top-6 right-6 text-5xl font-extrabold text-slate-300 group-hover:text-indigo-200 transition-colors">02</span>
-                <div className="w-14 h-14 bg-indigo-100 border border-indigo-300 text-[#0c1e42] rounded-2xl flex items-center justify-center mb-6 group-hover:scale-110 transition-transform">
+              <div className="bg-white dark:bg-zinc-900 p-8 rounded-3xl border-2 border-slate-300 dark:border-zinc-800 relative shadow-sm hover:shadow-xl hover:border-[#0c1e42] dark:hover:border-indigo-700 transition-all duration-300 transform hover:-translate-y-1.5 text-left group">
+                <span className="absolute top-6 right-6 text-5xl font-extrabold text-slate-300 dark:text-zinc-800 group-hover:text-indigo-200 transition-colors">02</span>
+                <div className="w-14 h-14 bg-indigo-100 dark:bg-indigo-900/30 border border-indigo-300 dark:border-indigo-800/60 text-[#0c1e42] dark:text-indigo-400 rounded-2xl flex items-center justify-center mb-6 group-hover:scale-110 transition-transform">
                   <Calendar className="w-7 h-7" />
                 </div>
-                <h3 className="text-lg font-bold text-slate-900 mb-2">Book a Session</h3>
-                <p className="text-sm text-slate-600 leading-relaxed">
-                  Pick an open availability slot on the mentor\'s live calendar. Automatic collision guards ensure zero schedule overlaps with your classes.
+                <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-2">Book a Session</h3>
+                <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                  Pick an open availability slot on the mentor's live calendar. Automatic collision guards ensure zero schedule overlaps with your classes.
                 </p>
               </div>
 
               {/* Step 3 */}
-              <div className="bg-white p-8 rounded-3xl border-2 border-slate-300 relative shadow-sm hover:shadow-xl hover:border-amber-700 transition-all duration-300 transform hover:-translate-y-1.5 text-left group">
-                <span className="absolute top-6 right-6 text-5xl font-extrabold text-slate-300 group-hover:text-amber-200 transition-colors">03</span>
-                <div className="w-14 h-14 bg-amber-100 border border-amber-300 text-amber-900 rounded-2xl flex items-center justify-center mb-6 group-hover:scale-110 transition-transform">
+              <div className="bg-white dark:bg-zinc-900 p-8 rounded-3xl border-2 border-slate-300 dark:border-zinc-800 relative shadow-sm hover:shadow-xl hover:border-amber-700 dark:hover:border-purple-700 transition-all duration-300 transform hover:-translate-y-1.5 text-left group">
+                <span className="absolute top-6 right-6 text-5xl font-extrabold text-slate-300 dark:text-zinc-800 group-hover:text-amber-200 transition-colors">03</span>
+                <div className="w-14 h-14 bg-amber-100 dark:bg-purple-900/30 border border-amber-300 dark:border-purple-800/60 text-amber-900 dark:text-purple-400 rounded-2xl flex items-center justify-center mb-6 group-hover:scale-110 transition-transform">
                   <Video className="w-7 h-7" />
                 </div>
-                <h3 className="text-lg font-bold text-slate-900 mb-2">Join Peer Call</h3>
-                <p className="text-sm text-slate-600 leading-relaxed">
+                <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-2">Join Peer Call</h3>
+                <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                   Enter your dashboard, hop into the built-in WebRTC video room, share your code screen, and solve tricky bugs collaboratively.
                 </p>
               </div>
@@ -386,13 +386,13 @@ const Home = () => {
             </div>
           ) : (
             <div className="text-left space-y-6">
-              <span className="inline-block text-xs font-extrabold uppercase tracking-wider text-[#0c1e42] bg-amber-100 px-3.5 py-1.5 rounded-full border border-amber-300">
+              <span className="inline-block text-xs font-extrabold uppercase tracking-wider text-[#0c1e42] dark:text-brand-400 bg-amber-100 dark:bg-brand-900/30 px-3.5 py-1.5 rounded-full border border-amber-300 dark:border-brand-800/60">
                 Why Senior Peer Mentoring?
               </span>
-              <h2 className="text-3xl sm:text-4xl font-bold text-[#0c1e42] font-serif tracking-tight leading-tight">
+              <h2 className="text-3xl sm:text-4xl font-bold text-[#0c1e42] dark:text-white font-serif tracking-tight leading-tight">
                 Seniors cleared the exact syllabus you're facing now.
               </h2>
-              <p className="text-sm sm:text-base text-slate-700 leading-relaxed font-medium">
+              <p className="text-sm sm:text-base text-slate-700 dark:text-slate-300 leading-relaxed font-medium">
                 Professors teach concepts, but seniors teach you how to ace the practicals, avoid viva traps, and structure resume projects that get internship shortlisted.
               </p>
               
@@ -403,8 +403,8 @@ const Home = () => {
                   'Peer-level comfort to ask foundational questions without hesitation',
                   'Internship referral network across tech clubs and hackathons'
                 ].map((benefit, idx) => (
-                  <div key={idx} className="flex items-start gap-3 text-sm text-slate-700 font-medium">
-                    <div className="w-5 h-5 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center flex-shrink-0 mt-0.5">
+                  <div key={idx} className="flex items-start gap-3 text-sm text-slate-700 dark:text-slate-200 font-medium">
+                    <div className="w-5 h-5 rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center flex-shrink-0 mt-0.5">
                       <CheckCircle className="w-3.5 h-3.5" />
                     </div>
                     <span>{benefit}</span>
@@ -480,37 +480,37 @@ const Home = () => {
                       <span className="absolute -bottom-1 -right-1 w-3 h-3 bg-emerald-600 rounded-full border-2 border-white" />
                     </div>
                     <div>
-                      <h4 className="text-base font-bold font-serif text-[#0c1e42] group-hover:text-brand-700 transition-colors">
+                      <h4 className="text-base font-bold font-serif text-[#0c1e42] dark:text-white group-hover:text-brand-700 dark:group-hover:text-brand-400 transition-colors">
                         {mentor.name}
                       </h4>
-                      <p className="text-xs text-slate-700 font-semibold">
-                        {mentor.department} • <span className="text-amber-800 font-bold">Year {mentor.year}</span>
+                      <p className="text-xs text-slate-700 dark:text-slate-300 font-semibold">
+                        {mentor.department} • <span className="text-amber-800 dark:text-amber-400 font-bold">Year {mentor.year}</span>
                       </p>
                     </div>
                   </div>
                   
-                  <p className="text-xs text-slate-800 font-medium line-clamp-2 leading-relaxed italic mb-4 bg-slate-100 p-3 rounded-xl border border-slate-300">
+                  <p className="text-xs text-slate-800 dark:text-slate-200 font-medium line-clamp-2 leading-relaxed italic mb-4 bg-slate-100 dark:bg-zinc-800 p-3 rounded-xl border border-slate-300 dark:border-zinc-700">
                     "{mentor.bio}"
                   </p>
 
                   <div className="flex flex-wrap gap-1.5 mb-4">
                     {mentor.subjects.slice(0, 3).map(sub => (
-                      <span key={sub} className="text-[11px] px-2.5 py-0.5 rounded-md bg-slate-100 border border-slate-300 text-slate-800 font-semibold">
+                      <span key={sub} className="text-[11px] px-2.5 py-0.5 rounded-md bg-slate-100 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 text-slate-800 dark:text-slate-200 font-semibold">
                         {sub}
                       </span>
                     ))}
                   </div>
                 </div>
 
-                <div className="flex justify-between items-center pt-3 border-t border-slate-200">
+                <div className="flex justify-between items-center pt-3 border-t border-slate-200 dark:border-zinc-800">
                   <div className="flex items-center gap-1.5">
                     <Star className="w-4 h-4 text-amber-500 fill-amber-500" />
-                    <span className="text-xs font-extrabold text-slate-900">{mentor.rating}</span>
-                    <span className="text-[11px] text-slate-700 font-semibold">({mentor.totalSessions} sessions)</span>
+                    <span className="text-xs font-extrabold text-slate-900 dark:text-white">{mentor.rating}</span>
+                    <span className="text-[11px] text-slate-700 dark:text-slate-300 font-semibold">({mentor.totalSessions} sessions)</span>
                   </div>
                   <Link 
                     to={`/mentor/${mentor.id}`} 
-                    className="text-xs text-[#0c1e42] hover:text-amber-700 font-extrabold flex items-center gap-1 group-hover:translate-x-0.5 transition-transform"
+                    className="text-xs text-[#0c1e42] dark:text-brand-400 hover:text-amber-700 dark:hover:text-amber-400 font-extrabold flex items-center gap-1 group-hover:translate-x-0.5 transition-transform"
                   >
                     Schedule Call
                     <ChevronRight className="w-3.5 h-3.5" />
@@ -522,7 +522,7 @@ const Home = () => {
 
           <div className="pt-4">
             <Link to="/mentors">
-              <Button variant="outline" size="md" className="bg-white hover:bg-slate-50 shadow-xs" icon={ArrowRight}>
+              <Button variant="outline" size="md" className="shadow-xs" icon={ArrowRight}>
                 View All Mentors
               </Button>
             </Link>
@@ -532,13 +532,13 @@ const Home = () => {
 
       {/* Categories Section (Only for students / guests) */}
       {!isMentor && (
-        <section className="py-16 bg-white border-t-2 border-slate-300 px-4 text-center">
+        <section className="py-16 bg-white dark:bg-zinc-950 border-t-2 border-slate-300 dark:border-zinc-800 px-4 text-center">
           <div className="max-w-7xl mx-auto space-y-8">
             <div>
-              <h2 className="text-2xl sm:text-3xl font-bold text-[#0c1e42] font-serif tracking-tight">
+              <h2 className="text-2xl sm:text-3xl font-bold text-[#0c1e42] dark:text-white font-serif tracking-tight">
                 Explore Popular Subjects & Domains
               </h2>
-              <p className="text-slate-700 font-medium text-sm mt-1">Select a subject to instantly discover available peer mentors.</p>
+              <p className="text-slate-700 dark:text-slate-300 font-medium text-sm mt-1">Select a subject to instantly discover available peer mentors.</p>
             </div>
             
             <div className="flex flex-wrap justify-center gap-2.5">
@@ -549,7 +549,7 @@ const Home = () => {
                 <Link 
                   key={cat} 
                   to={`/mentors?subject=${encodeURIComponent(cat)}`}
-                  className="px-4 py-2.5 bg-slate-100 border-2 border-slate-300 text-sm font-bold rounded-xl text-slate-800 hover:text-white hover:border-[#0c1e42] hover:bg-[#0c1e42] transition-all duration-200 shadow-xs hover:-translate-y-0.5"
+                  className="px-4 py-2.5 bg-slate-100 dark:bg-zinc-900 border-2 border-slate-300 dark:border-zinc-700 text-sm font-bold rounded-xl text-slate-800 dark:text-slate-100 hover:text-white hover:border-[#0c1e42] dark:hover:border-brand-500 hover:bg-[#0c1e42] dark:hover:bg-brand-600 transition-all duration-200 shadow-xs hover:-translate-y-0.5"
                 >
                   {cat}
                 </Link>
@@ -582,7 +582,7 @@ const Home = () => {
                   </Button>
                 </Link>
                 <Link to="/mentor/availability">
-                  <Button variant="outline" size="lg" className="w-full sm:w-48 border-2 border-white bg-transparent text-white hover:bg-white hover:text-[#0c1e42] font-extrabold">
+                  <Button variant="ghost" size="lg" className="w-full sm:w-48 border-2 border-white !bg-transparent !text-white hover:!bg-white hover:!text-[#0c1e42] font-extrabold">
                     Edit Open Slots
                   </Button>
                 </Link>
@@ -590,12 +590,12 @@ const Home = () => {
             ) : (
               <>
                 <Link to="/register">
-                  <Button variant="secondary" size="lg" className="w-full sm:w-48 bg-amber-400 hover:bg-amber-300 text-slate-950 border-amber-400 font-extrabold shadow-lg">
+                  <Button variant="secondary" size="lg" className="w-full sm:w-48 !bg-amber-400 hover:!bg-amber-300 !text-slate-950 border-amber-400 font-extrabold shadow-lg">
                     Register Free
                   </Button>
                 </Link>
                 <Link to="/login">
-                  <Button variant="outline" size="lg" className="w-full sm:w-48 border-2 border-white bg-transparent text-white hover:bg-white hover:text-[#0c1e42] font-extrabold">
+                  <Button variant="ghost" size="lg" className="w-full sm:w-48 border-2 border-white !bg-transparent !text-white hover:!bg-white hover:!text-[#0c1e42] font-extrabold">
                     Login
                   </Button>
                 </Link>

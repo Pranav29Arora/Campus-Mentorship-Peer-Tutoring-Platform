@@ -190,27 +190,27 @@ const Login = () => {
                 <button
                   type="button"
                   onClick={() => handleQuickFill('student')}
-                  className="flex flex-col items-center justify-center p-2.5 rounded-xl border-2 border-indigo-300 bg-indigo-100 hover:bg-indigo-200 text-xs font-extrabold text-[#0c1e42] transition-all cursor-pointer shadow-xs hover:-translate-y-0.5"
+                  className="flex flex-col items-center justify-center p-2.5 rounded-xl border-2 border-indigo-300 dark:border-indigo-700 bg-indigo-100 dark:bg-indigo-950/80 hover:bg-indigo-200 dark:hover:bg-indigo-900 text-xs font-extrabold text-[#0c1e42] dark:text-indigo-200 transition-all cursor-pointer shadow-xs hover:-translate-y-0.5"
                 >
-                  <User className="w-4 h-4 mb-1 text-[#0c1e42]" />
+                  <User className="w-4 h-4 mb-1 text-[#0c1e42] dark:text-indigo-300" />
                   Student
                 </button>
                 
                 <button
                   type="button"
                   onClick={() => handleQuickFill('mentor')}
-                  className="flex flex-col items-center justify-center p-2.5 rounded-xl border-2 border-amber-300 bg-amber-100 hover:bg-amber-200 text-xs font-extrabold text-amber-950 transition-all cursor-pointer shadow-xs hover:-translate-y-0.5"
+                  className="flex flex-col items-center justify-center p-2.5 rounded-xl border-2 border-amber-300 dark:border-amber-700 bg-amber-100 dark:bg-amber-950/70 hover:bg-amber-200 dark:hover:bg-amber-900/80 text-xs font-extrabold text-amber-950 dark:text-amber-200 transition-all cursor-pointer shadow-xs hover:-translate-y-0.5"
                 >
-                  <Award className="w-4 h-4 mb-1 text-amber-800" />
+                  <Award className="w-4 h-4 mb-1 text-amber-800 dark:text-amber-300" />
                   Mentor
                 </button>
 
                 <button
                   type="button"
                   onClick={() => handleQuickFill('admin')}
-                  className="flex flex-col items-center justify-center p-2.5 rounded-xl border-2 border-purple-300 bg-purple-100 hover:bg-purple-200 text-xs font-extrabold text-purple-950 transition-all cursor-pointer shadow-xs hover:-translate-y-0.5"
+                  className="flex flex-col items-center justify-center p-2.5 rounded-xl border-2 border-purple-300 dark:border-purple-700 bg-purple-100 dark:bg-purple-950/70 hover:bg-purple-200 dark:hover:bg-purple-900/80 text-xs font-extrabold text-purple-950 dark:text-purple-200 transition-all cursor-pointer shadow-xs hover:-translate-y-0.5"
                 >
-                  <Shield className="w-4 h-4 mb-1 text-purple-800" />
+                  <Shield className="w-4 h-4 mb-1 text-purple-800 dark:text-purple-300" />
                   Admin
                 </button>
               </div>

@@ -56,7 +56,7 @@ const MentorCard = ({ mentor, onBook }) => {
             {mentor.expertise.map(exp => (
               <span
                 key={exp}
-                className="text-[11px] px-2.5 py-1 bg-indigo-100 dark:bg-brand-950/60 border border-indigo-300 dark:border-brand-800/60 text-[#0c1e42] dark:text-brand-300 rounded-lg font-bold"
+                className="text-[11px] px-2.5 py-1 bg-indigo-100 dark:bg-indigo-950/80 border border-indigo-300 dark:border-indigo-700 text-[#0c1e42] dark:text-indigo-200 rounded-lg font-bold"
               >
                 {exp}
               </span>

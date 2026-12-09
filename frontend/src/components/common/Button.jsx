@@ -16,11 +16,11 @@ const Button = ({
   
   const variants = {
     primary: "bg-gradient-to-r from-[#0c1e42] to-[#1e3a8a] hover:from-[#07142e] hover:to-[#172554] text-white shadow-md shadow-slate-900/20 hover:shadow-lg hover:-translate-y-0.5 border border-[#0c1e42]",
-    secondary: "bg-slate-200 hover:bg-slate-300 text-slate-900 border border-slate-300 shadow-sm",
+    secondary: "bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 shadow-sm",
     danger: "bg-rose-700 hover:bg-rose-800 text-white shadow-md shadow-rose-700/20 hover:-translate-y-0.5",
-    outline: "border-2 border-slate-300 bg-white hover:border-[#0c1e42] hover:bg-slate-50 text-slate-800 hover:text-[#0c1e42] shadow-sm",
-    glass: "glass-panel text-slate-900 hover:bg-white hover:border-[#1e3a8a] shadow-sm hover:shadow-md hover:-translate-y-0.5",
-    ghost: "text-slate-700 hover:text-[#0c1e42] hover:bg-slate-100"
+    outline: "border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-[#0c1e42] dark:hover:border-brand-500 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 hover:text-[#0c1e42] dark:hover:text-white shadow-sm",
+    glass: "glass-panel text-slate-900 dark:text-slate-100 hover:bg-white dark:hover:bg-slate-800 hover:border-[#1e3a8a] dark:hover:border-brand-500 shadow-sm hover:shadow-md hover:-translate-y-0.5",
+    ghost: "text-slate-700 dark:text-slate-300 hover:text-[#0c1e42] dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
   };
 
   const sizes = {
