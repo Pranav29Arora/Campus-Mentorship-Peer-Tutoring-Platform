@@ -6,7 +6,7 @@ const Footer = () => {
   return (
     <footer className="border-t border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md pt-12 pb-6 mt-auto transition-colors duration-300">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-8 mb-8">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 mb-8">
           
           {/* Brand */}
           <div className="space-y-4">
@@ -33,22 +33,6 @@ const Footer = () => {
               </li>
               <li>
                 <Link to="/login" className="hover:text-brand-600 dark:hover:text-brand-400 transition-colors font-medium">Demo Portals</Link>
-              </li>
-            </ul>
-          </div>
-
-          {/* Links: Academic */}
-          <div>
-            <h4 className="text-xs font-bold text-slate-900 dark:text-slate-100 uppercase tracking-wider mb-4">Subjects</h4>
-            <ul className="space-y-2.5 text-sm text-slate-600 dark:text-slate-400">
-              <li>
-                <Link to="/mentors?subject=React" className="hover:text-brand-600 dark:hover:text-brand-400 transition-colors font-medium">Web Development</Link>
-              </li>
-              <li>
-                <Link to="/mentors?subject=Python" className="hover:text-brand-600 dark:hover:text-brand-400 transition-colors font-medium">Data Science & ML</Link>
-              </li>
-              <li>
-                <Link to="/mentors?subject=Data Structures" className="hover:text-brand-600 dark:hover:text-brand-400 transition-colors font-medium">Data Structures</Link>
               </li>
             </ul>
           </div>
